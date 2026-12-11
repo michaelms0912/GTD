@@ -1,8 +1,10 @@
 // PROTOTYPE - NOT FOR PRODUCTION. What the player keeps between games: platinum, power-ups, upgrades, medals, achievements, a saved game.
-interface Profile { plat: number; inv: Record<string, number>; perks: Record<string, number>; heroes: string[]; hero: string; best: Record<string, Record<string, number>>; stats: Record<string, number>; feats: string[]; built: string[]; daily: string; game: any; }
+interface Profile { plat: number; inv: Record<string, number>; perks: Record<string, number>; heroes: string[]; hero: string; best: Record<string, Record<string, number>>; stats: Record<string, number>; feats: string[]; built: string[]; daily: string; game: any; pinned: boolean; set: { sound: number; music: number; shake: boolean; gfx: string }; }
 const PKEY = 'gtd-profile';
-const profile: Profile = { plat: 60, inv: {}, perks: {}, heroes: ['ace'], hero: 'ace', best: {}, stats: {}, feats: [], built: [], daily: '', game: null };
+const profile: Profile = { plat: 60, inv: {}, perks: {}, heroes: ['ace'], hero: 'ace', best: {}, stats: {}, feats: [], built: [], daily: '', game: null, pinned: true, set: { sound: .8, music: .5, shake: true, gfx: 'auto' } };
+const SETTINGS = profile.set;
 try { Object.assign(profile, JSON.parse(localStorage.getItem(PKEY) || '{}')); const old = JSON.parse(localStorage.getItem('gtd-best') || '{}'); if (!Object.keys(profile.best).length) for (const k in old) profile.best[k] = { medium: old[k] }; } catch { /* start fresh */ }
+profile.set = { ...SETTINGS, ...profile.set };
 let unsaved = false, saveT = 0;
 const keep = () => { unsaved = true; };
 function flush() { if (!unsaved) return; unsaved = false; try { localStorage.setItem(PKEY, JSON.stringify(profile)); } catch { /* storage is full or blocked */ } }
@@ -19,4 +21,4 @@ function clearedRound(w: World) { const b = profile.best[w.map.id] = profile.bes
 // ---- the daily challenge: one map, eight towers, the same for everyone that day
 const DAILY = { rounds: 25, plat: 80 };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-function dailyGame() { let s = 0; for (const c of today()) s = (s * 31 + c.charCodeAt(0)) >>> 0; const r = seeded(s * 7 + 13); for (let i = 0; i < 5; i++) r(); const map = MAPS[Math.floor(r() * 18)], pool = TOWERS.map(t => t.id), allowed: string[] = []; while (allowed.length < 8) { const k = pool[Math.floor(r() * pool.length)]; if (!allowed.includes(k) && (allowed.length > 2 || TD[k].cost <= 300)) allowed.push(k); } return { map, allowed, seed: s | 0 }; }
+function dailyGame() { let s = 0; for (const c of today()) s = (s * 31 + c.charCodeAt(0)) >>> 0; const r = seeded(s * 7 + 13); for (let i = 0; i < 5; i++) r(); const map = MAPS[Math.floor(r() * 18)], pool = TOWERS.map(t => t.id), allowed: string[] = []; while (allowed.length < 8) { const k = pool[Math.floor(r() * pool.length)]; if (!allowed.includes(k) && (allowed.length > 2 || TOWERS.findIndex(t => t.id === k) < 6)) allowed.push(k); } return { map, allowed, seed: s | 0 }; }

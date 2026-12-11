@@ -1,12 +1,13 @@
 // PROTOTYPE - NOT FOR PRODUCTION. Towers and what every evolution does.
-type Atk = 'bolt' | 'lob' | 'chain' | 'pulse' | 'beam' | 'rail' | 'hole' | 'cone' | 'boomer' | 'fan' | 'mine' | 'snipe' | 'card' | 'sky' | 'none';
+type Atk = 'bolt' | 'lob' | 'chain' | 'pulse' | 'beam' | 'rail' | 'hole' | 'cone' | 'boomer' | 'fan' | 'mine' | 'snipe' | 'card' | 'sky' | 'bite' | 'reel' | 'pull' | 'charm' | 'train' | 'none';
 // Everything a tower or an evolution can do, as plain numbers that add up.
 const TRAITS = ['splash', 'dot', 'slow', 'stun', 'chain', 'multi', 'crit', 'gold', 'push', 'det', // basics
   'hop', 'frag', 'pool', 'boom', 'mark', 'strip', 'exec', 'big', 'rewind', 'fear', 'ice', 'shat', 'spread', 'jack', // on a hit or a kill
   'ramp', 'chg', 'dbl', 'load', 'wild', // how it fires
   'tor', 'surge', 'roll', 'met', 'cloud', 'wall', 'nova', 'grab', 'orb', 'spin', // extra attacks
   'sent', 'dron', 'air', 'rise', 'bone', // helpers it makes
-  'adm', 'asp', 'arg', 'adet', 'aluck', 'acost', 'cash', 'int', 'life', 'ab'] as const; // support
+  'adm', 'asp', 'arg', 'adet', 'aluck', 'acost', 'cash', 'int', 'life', 'ab', // support
+  'feed', 'luck', 'bub', 'pull', 'kn', 'charm', 'cars', 'teach'] as const; // one tower's own trick
 type Trait = typeof TRAITS[number];
 type Stats = { atk: Atk; dmg: number; rate: number; range: number } & Record<Trait, number>;
 const ZERO = Object.fromEntries(TRAITS.map(k => [k, 0])) as Record<Trait, number>;
@@ -21,7 +22,7 @@ function evos(src: string): Evo[] {
     for (const m of words(mods)) if (m[0] === '@') atk = m.slice(1) as Atk; else { const [k, n] = numbered(m); out.push([SHORT[k] || k, n]); } // d r g multiply damage, speed, range
     return { name, mods: out, atk, c: L[0], look: L.slice(1).map(numbered), desc }; });
 }
-const T = (id: string, name: string, color: string, cost: number, atk: Atk, text: string, base: Partial<Stats>, tree: string): TowerDef => { const [blurb, how, good, weak] = text.trim().split('\n').map(s => s.trim()); return { id, name, color, cost, atk, blurb, how, good, weak, base, tree: evos(tree) }; };
+const T = (id: string, name: string, color: string, cost: number, atk: Atk, text: string, base: Partial<Stats>, tree: string): TowerDef => { const [blurb, how, good, weak] = text.trim().split('\n').map(s => s.trim()); cost = Math.round(cost * TUNE.towerPrice / 10) * 10; return { id, name, color, cost, atk, blurb, how, good, weak, base, tree: evos(tree) }; };
 const TOWERS: TowerDef[] = [
   T('fire', 'Fire', '#ff7a2a', 200, 'bolt', `
     Throws fireballs that burst and set zombies alight.
@@ -137,6 +138,44 @@ Jungle Wall|wall5|#1fa050 tree pillars|A hedge grows across the road and blocks 
 Poison Ivy|b1.5 spread3|#a0ff3c vines shrooms|Scratches poison zombies, and the poison jumps to 3 more when they die.
 Carnivore|grab2 jack.1 d1.6|#ff2f5a heads2 horns|Grabs 3 zombies at a time, and spits out a jackpot one kill in ten.
 Mother Nature|life1 asp.15 d1.6|#8dff8a tree halo|Gives back 1 life every round, and nearby towers attack 15% faster.`),
+  T('mimic', 'Mimic', '#e0913f', 310, 'bite', `
+    A hungry treasure chest that eats zombies.
+    It bites whatever walks past. Every zombie it finishes off sharpens its teeth for good, until it bites three times as hard.
+    Tight bends and long games
+    Very short reach`, { dmg: 34, rate: .8, range: 2.8, feed: .004 }, `
+Treasure Chest|o.4 feed.002|#ffd24a coins3|Zombies it eats pay 40% more, and each one sharpens its teeth half again as much.
+Gnasher|m1 d1.25|#ff5a6a spikes|Grows a second row of jaws, so it bites two zombies at once.
+Jewel Box|x.2 jack.05|#7fe3ff shards3 crown|1 bite in 5 hits far harder, and now and then a zombie drops a jackpot.
+Toy Box|dron2|#ff8ad8 minis2 flags|Two wind-up toys fly out and chase zombies far from the chest.
+Great Maw|exec.14 d1.3|#ff3d4e horns|Swallows any zombie whole once its health drops below 14%.
+Long Tongue|g1.5 m1|#ff7ab0 tents2|A sticky tongue reaches half again as far and catches one more zombie.
+Dragon Hoard|d1.6 o.4 feed.003|#ffb02e wings coins4|Sleeps on a pile of gold. Its kills pay even more and sharpen it much faster.
+Royal Vault|cash2 int.02|#ffe27a pillars coins4|Pays you every round, plus 2% interest on the money you have saved.
+Toy Army|dron2 d1.3|#5ad8ff minis4|Two more toys join in, and all four of them hit harder.
+Jack-in-the-Box|s.9 t.25 fear.2|#c77dff dice2 hands|Springs open with a bang that hits a whole group. Some are stunned and some run away.
+World Eater|exec.1 feed.004 big.6|#a03dff hole horns|Swallows zombies below 24% health, sharpens twice as fast and bites chunks out of bosses.
+Vampire Chest|b.8 life1|#ff2a4a bwings skulls|Its bites keep bleeding for 3 seconds, and 1 life comes back every round.
+Hydra|m3 d1.2|#5adc6a heads3|Grows three more heads, so it bites six zombies at once.
+Frog King|rewind.35 g1.15|#8de04a eyes2 crown|Its tongue reaches farther, and 1 time in 3 it flings a zombie back up the road.`),
+  T('bubble', 'Bubble', '#8ad4ff', 320, 'bolt', `
+    Traps zombies in bubbles, then pops them.
+    A zombie in a bubble floats for a moment and cannot walk. When the bubble pops, it hurts everything close by. Giants and bosses are too heavy to lift.
+    Fast zombies
+    Giants and bosses`, { dmg: 16, rate: .5, range: 4.6, splash: .7, bub: 1.4 }, `
+Soap Works|m1|#ffb0e0 orbs4|Blows two bubbles at a time, each at a different zombie.
+Pressure Pop|s.4 d1.6|#ff8a5a shards3|Thicker bubbles that burst with a much bigger bang.
+Bubble Bath|pool1.5 w.3|#7fe8ff waves|Every bubble leaves suds on the road that hurt and slow whatever wades through.
+Deep Breath|bub.8 g1.15|#b0a0ff shell|Bubbles fly farther and last for 2.2 seconds, long enough to lift even giants.
+Acid Suds|b.7 strip1|#9dff3c tanks|The soap eats through armor and shields, and keeps burning for 3 seconds.
+Chain Pop|frag3|#ffe14a orbs5|Every bubble that lands throws 3 small bubbles at zombies nearby.
+Plughole|surge1 w.2|#3f8cff funnel waves|Every 5 seconds somebody pulls the plug, and a wave washes zombies back up the road.
+Slippery Slope|p.8 w.2|#d8f4ff snow crystals|The road gets so soapy that zombies slide backward with every hit.
+Sky Lift|bub1 rewind.25|#e0d0ff fwings halo|Bubbles last 3.2 seconds, and 1 in 4 drifts back and drops its zombie farther up the road.
+Fishbowl|mark.35 bub.4|#5affea bigeye|Zombies hit by a bubble take 35% more damage from every tower for 3 seconds.
+Toxic Foam|spread2 b.6|#7aff5a cloud|Zombies that die burning pass the burn on to 2 more.
+Soap Bomb|boom1 s.3|#ff6a4a stacks|Bigger bubbles, and zombies that die explode in a spray of suds.
+Carbonated|frag4 r1.25|#ff9ad8 coils3|Shaken up. Every bubble bursts into 7 small ones, and it blows them faster.
+Popstar|nova1 t.25 d1.3|#ffd24a crown gyro|Every 6 seconds it pops everything in range at once, and 1 hit in 4 stuns.`),
   T('earth', 'Earth', '#d6a25a', 330, 'lob', `
     Throws boulders that crush whatever is under them.
     Slow to throw, but each boulder hits everything where it lands and can stun. Boulders cannot hit flyers.
@@ -156,6 +195,25 @@ Rockslide|roll2|#9aa0b0 rocks6 spires|Four boulders roll up the road at a time i
 Molten Core|b.8 boom1|#ff6a1f flames horns|Red-hot boulders that burn, and zombies they kill explode.
 Trebuchet|met2|#d0a060 cannon pillars|Also drops 2 boulders out of the sky on zombies nearby.
 Mountain King|chg5 t.3|#ffd24a crown hands|Every fifth boulder is the size of a house and hits 5 times as hard. Nearly half of all hits stun.`),
+  T('bandit', 'Bandit', '#ff5a8a', 350, 'reel', `
+    A slot machine that spins for its damage.
+    Every attack spins three reels. Two alike hit twice as hard. Three alike win a prize: cherries explode, bells stun, bars pay money, stars throw lightning and sevens hit everything.
+    Players who feel lucky
+    Losing streaks`, { dmg: 24, rate: .55, range: 5, luck: .06 }, `
+Golden Arm|luck.06 o.25|#ffd24a coins3 lamps|Three alike come up far more often, and its kills pay 25% more.
+Double Barrel|m1 r1.1|#ff7a4a barrels2|Two barrels under the reels shoot two zombies with every spin.
+Lucky Streak|luck.1 x.1|#ffe98a crown sun|Nearly 1 spin in 4 wins a prize, and 1 hit in 10 does far more damage.
+Paycheck|cash1 jack.05|#7dffb0 coins4 pillars|Pays out every round, and now and then a zombie drops a jackpot.
+Cherry Bomber|s.9|#ff3d4e orbs3|Shoots cherries that blow up and hit everything close by.
+Lightning Reels|hop2 t.1|#ffe14a bolts coils2|Shots jump to 2 more zombies, and 1 in 10 stuns.
+Mega Jackpot|luck.12 jack.08 d1.3|#ffb52e sun crown|More than 1 spin in 3 wins a prize, and zombies drop jackpots more often.
+Rigged Reels|chg6 x.2|#b04dff dice3 gears2|Every fifth spin is fixed and hits six times as hard.
+Loyalty Card|aluck.06 cash2|#4affb0 halo coins5|Gambles on towers nearby win 6% more often, and it pays out much more every round.
+Cold Cash|o.5 ice.12 d1.4|#9fe8ff hands crystals|Its kills pay half again as much, and 1 hit in 8 freezes a zombie solid.
+Fruit Salad|frag3 s.3|#8de04a shrooms orbs4|Every cherry splits into 3 more pieces of fruit that explode too.
+Hot Streak|pool1.5 b.5|#ff6a1f flames|The machine overheats. Its shots burn zombies and leave fire on the road.
+Storm Reels|cloud1 hop2 t.1|#6ab8ff cloud bolts|A storm cloud hunts zombies on its own, and shots jump to 4 zombies.
+Triple Reels|m2 r1.3|#ff4fd8 spires barrels3|Two more barrels and a faster lever. It shoots four zombies with every spin.`),
   T('hawk', 'Hawk', '#d98c5f', 380, 'snipe', `
     A sniper that can hit any zombie on the whole map.
     It never misses and never runs out of range, so it can stand anywhere. Set its target to Strong for bosses.
@@ -175,6 +233,25 @@ Bouncing Lead|hop3 x.2|#5affc8 orbs6 gyro|Each bullet bounces through 6 zombies 
 Gatling Rifle|r1.4 ramp.8|#ff8a3a barrels4 gears2|Swaps the rifle for a gatling gun. It fires far faster, and faster still the longer it shoots.
 Air Support|air1|#6aa8ff prop dish|Calls in a plane that circles and shoots from above while the rifle keeps firing.
 Falconer|dron2|#ffd24a minis2 fwings|Two trained falcons fly out and hunt zombies anywhere on the map.`),
+  T('magnet', 'Magnet', '#ff5a4a', 390, 'pull', `
+    Drags zombies back the way they came.
+    Every pulse hurts all zombies in reach. The ones that already got past are pulled back toward the tower. It rips armor off too.
+    Keeping zombies near your other towers
+    Bosses, which it cannot move`, { dmg: 14, rate: .4, range: 4.4, pull: 1.6, strip: 1 }, `
+Strong Pull|pull1 w.25|#ff8a6a gyro|Pulls zombies back much farther, and slows every one it touches.
+Electromagnet|t.25 d1.5|#ffe14a coils2|Runs on lightning. It hits half again as hard, and 1 zombie in 4 is stunned.
+Gravity Well|grab1 g1.15|#a06bff hole|Reaches farther, and picks a zombie up into the air every 3 seconds.
+Repulsor|p.6 r1.3|#5ad8ff shield|Pulses faster, and shoves zombies back even before they get past.
+Tesla Magnet|cloud1 d1.3|#8ab8ff bolts|Builds up a storm cloud that hunts zombies and zaps them.
+Scrap Magnet|orb3|#b8bcc8 gears3|Three heavy gears fly around it and hit any zombie that comes close.
+Black Hole Engine|grab2 big.5 d1.5|#6a1fff orbs4 hole|Lifts three zombies at a time, and hurts bosses and giants half again as much.
+Time Anchor|rewind.25 w.25|#5affd8 gears3 gyro|1 zombie in 4 gets yanked far back up the road, and all of them slow down more.
+Slingshot|p1 d1.8|#ff9a3d cannon|Every pulse flings zombies backward and hits almost twice as hard.
+Force Field|wall2 adm.15|#4ac8ff shield pillars|Raises a barrier across the road, and towers nearby hit 15% harder.
+Thunder Magnet|met2 cloud1|#fff06a cloud bolts|A second cloud joins in, and lightning strikes 2 zombies every 4 seconds.
+Polar Flip|nova1 t.15|#ff4fd8 sun coils4|Every 6 seconds the poles flip, and a blast hits everything in reach.
+Saw Storm|orb3 d1.4|#ff6a7a blades4|Six saw blades fly around it and cut up anything close.
+Junk Golem|roll2 d1.4|#c8a06a rocks5 hands|Squeezes scrap into 2 huge balls and rolls them up the road.`),
   T('storm', 'Storm', '#ffe14a', 400, 'chain', `
     Lightning that jumps from one zombie to the next.
     A bolt hits one zombie, then leaps to 3 more close by. It cannot miss.
@@ -251,6 +328,25 @@ Meltdown|exec.12 big1|#f0ff5a sun stacks|Dissolves zombies under 12% health, and
 Toxic Volcano|met2 nova1|#a0ff2a rocks3 flames|Erupts with poison: 2 blobs fall from the sky, and a burst hits all around.
 Bog Monster|grab2 d1.2|#3a9a4a hands horns shrooms|Three muddy hands at a time, so a whole group gets stuck in front of your other towers.
 Sinkhole|@hole s.4|#6a8a3a tents4 hole|Goo opens sinkholes that swallow everything on top of them.`),
+  T('knight', 'Knight', '#b8c8e6', 480, 'none', `
+    Sends knights to hold zombies on the road.
+    Two knights stand on the road by the tower. Each one holds a zombie still and hits it. After 7 seconds of holding, a knight has to rest for a moment.
+    Giving your other towers time
+    Giants and flyers, which nobody can hold`, { dmg: 18, rate: .9, range: 3.6, kn: 2 }, `
+Shield Wall|kn1|#8fb0ff shield|A third knight joins, so three zombies can be held at once.
+Champions|d1.6 x.1|#ffd24a crown|Stronger knights, and 1 hit in 10 does far more damage.
+Phalanx|kn1 p.6|#6ad0ff flags|A fourth knight, and long spears that push zombies back with every hit.
+Paladins|adm.1 life1|#fff0b0 halo|Towers nearby hit 10% harder, and 1 life comes back every round.
+Dragon Riders|dron1|#ff6a4a wings|One knight trains a dragon that hunts zombies from the air.
+Berserkers|r1.5 x.25|#ff4d5e swords2|Throw their shields away. They hit half again as fast, and land big hits often.
+Iron Legion|kn2|#c8ccd8 flags spires|Two more knights, so six of them stand on the road together.
+Castle|wall2 kn1|#a8a0b8 arch pillars|A fifth knight, and a stone wall that blocks the road every few seconds.
+Holy Order|exec.12 big.4 d1.3|#fff6c8 sun fwings|Finishes off zombies below 12% health, and hits bosses and giants 40% harder.
+Round Table|adm.2 arg.1|#e0b060 throne|Towers nearby hit 30% harder in all, and reach 10% farther.
+Dragon Lord|dron1 b.5 d1.4|#ff3d2a heads2|A second dragon, and every hit burns for 3 seconds.
+Griffin Knights|air1|#9fe0ff fwings|A griffin circles the tower and shoots at zombies from above.
+Black Knights|d1.6 t.2|#ff2a4a horns cape|Huge axes hit far harder, and 1 blow in 5 stuns.
+Sword Dancers|orb4 r1.2|#ff8ad8 blades4|Four swords spin around the tower, and the knights swing even faster.`),
   T('forge', 'Forge', '#ff9a4d', 520, 'none', `
     Builds sentry guns that shoot for themselves.
     The forge itself does not attack. Its two sentries stand beside it and shoot anything that comes close. Levels make the sentries stronger.
@@ -270,6 +366,25 @@ Steel Legion|dron2 r1.2|#4a9aff flags barrels4|Five mechs on patrol, and every o
 Repair Bay|asp.2 life1 d1.3|#6affb0 gears3 lamps|Nearby towers attack 20% faster, and 1 life comes back every round.
 Colossus|d1.5 big1.5|#ff2a4a hands cannon|A giant mech that crushes bosses for 150% more damage.
 Self-Destruct|nova1 ab9|#ff7a1f skulls stacks|A blast hits everything in range every 6 seconds. Ability: Quake stuns every zombie on the map.`),
+  T('puppet', 'Puppet', '#c77dff', 540, 'charm', `
+    Turns weak zombies against the others.
+    A hit that beats a zombie, or nearly beats it, puts strings on it. The puppet walks back up the road and fights for you until its strings wear out.
+    Crowds of small zombies
+    Giants and bosses`, { dmg: 26, rate: .5, range: 4.8, charm: 2 }, `
+Big Strings|charm1.5 g1.1|#e0a6ff hands|Thicker strings work on much healthier zombies, and the puppets last longer.
+Razor Strings|d1.5 m1|#ff5a8a chains|Sharp wires cut two zombies at a time and hit half again as hard.
+Puppet Master|charm2 d1.15|#b04dff crown hands|Strings work on tough zombies too, and its puppets hit harder.
+Ringleader|m1|#ffb02e flags|Throws strings at two zombies at once, so you get twice the puppets.
+Bleeding Strings|b.7 spread1|#ff2a4a spikes|Cuts keep hurting for 3 seconds, and spread to 1 more when a zombie dies.
+Stage Fright|fear.35|#7a5aff eyes3|1 zombie in 3 gets scared and runs back the other way.
+Grand Theater|charm3 d1.4|#ffd24a throne arch|The biggest show in town. Nearly any zombie can be turned into a puppet.
+Possession|mark.25 rise.3 bone1|#6fe3b4 skulls|Zombies that die nearby may rise as skeletons, and its hits add 25% damage for 3 seconds.
+Three-Ring Circus|m2 r1.2|#ff8a4a dice2 flags|Four strings at a time, and it throws them faster.
+Marionette Army|dron2|#8ad8ff minis3|Two flying dolls cut loose and hunt zombies by themselves.
+Cut Strings|exec.15 d1.3|#ff3d6e blades3|Any zombie below 15% health drops on the spot.
+Cat's Cradle|w.4 t.2|#9affd8 chains gyro|A web of string slows zombies by 40%, and 1 hit in 5 stuns.
+Phantom Show|fear.2 d1.5|#4a1f8a bwings horns|More than half the zombies run away, and every hit is half again as hard.
+Voodoo Doll|hop2 b.5|#8dff3c skulls|Needles jump to 2 more zombies, and the pain lasts for 3 seconds.`),
   T('plasma', 'Plasma', '#ff3d6e', 560, 'bolt', `
     A gatling gun that never lets up.
     Small bullets, but a steady stream of them at one zombie after another.
@@ -291,7 +406,7 @@ Barrage Walker|met3 ab10|#ff6a3a racks hands|Five rockets at a time. Ability: Ba
 Gunship|air1|#ff3df0 prop minis2|A gunship takes off and circles the area, shooting any zombie it flies over.`),
   T('mint', 'Mint', '#ffc933', 600, 'none', `
     Prints money at the end of every round.
-    It does not attack. Build it early and it pays for itself in about 12 rounds. Levels and evolutions make it pay more.
+    It does not attack. Build it early and it pays for itself over time. Levels and evolutions make it pay more.
     Getting rich for the late game
     Fighting`, { dmg: 28, rate: .7, range: 4.4, cash: 2 }, `
 Vault|int.03 cash1|#ffc933 pillars|Pays more, plus 3% interest on the money you hold each round, up to a limit.
@@ -308,6 +423,25 @@ King Midas|ice.12 x.25 d1.6|#ffe14a crown throne|Turns zombies to gold far more 
 Bounty Board|big1.5 o.6 d1.6|#ff5a5a swords2 skulls|Does 150% more damage to bosses and giants, and kills pay 90% more.
 Coin Tornado|tor1 cash1|#ffd24a funnel coins6|Every 5 seconds a whirlwind of coins spins back along the road and carries zombies with it.
 Jackpot Cannon|chg7 ab5|#ff4fd8 cannon dice2|Every fifth shot hits 7 times as hard. Ability: Jackpot drops a pile of cash.`),
+  T('train', 'Train', '#e0a03a', 620, 'train', `
+    Runs a steam train up the road.
+    Every 7 seconds a train leaves the station and drives up the road toward the gate. It hits every zombie it meets.
+    Long straight roads full of zombies
+    The wait between trains`, { dmg: 50, rate: .14, range: 5, cars: 2, push: .6 }, `
+Long Train|cars2|#4fc08a stacks|Two more carriages, and each of them hits every zombie again.
+Bullet Train|r1.4 d1.15|#8ad8ff antenna|A sleek new engine leaves almost half again as often.
+Coal Fire|pool1.5 b.5|#ff6a1f flames|Drops hot coals on the road, and zombies it hits keep burning.
+Gold Express|o.4 jack.06|#ffd24a coins4|Kills pay 40% more, and now and then one drops a jackpot.
+Maglev|t.25 strip1|#b0e0ff coils3|Floats on magnets that tear off armor, and 1 hit in 4 stuns.
+Night Express|r1.35 p.4|#7a6aff prop|Leaves even more often, and shoves zombies farther back.
+Hell Train|cars2 boom.7|#ff3a1a skulls flames|Two more carriages of fire, and zombies that die explode.
+War Train|sent2 d1.3|#8a9a6a cannon racks|Two sentry guns guard the station, and the train hits harder.
+Money Train|cash2 o.3|#7dffb0 coins5|Delivers money every round, and its kills pay even more.
+Circus Train|wild1 cars1 x.15|#ff5ad0 dice3|Every train is a different element, which sets off combos with your other towers.
+Lightning Line|cloud2 d1.3|#ffe14a bolts|Two storm clouds follow the line and hunt zombies by themselves.
+Frost Line|ice.2 shat.5|#9fe8ff crystals snow|1 zombie in 5 freezes, and chilled zombies take half again as much damage.
+Snow Plow|p1 w.35|#e8f6ff shield snow|A huge plow throws zombies far back and leaves them slow.
+Rocket Train|r1.2 d1.5 x.3|#ff5a3a racks flames|Rockets on the back. It leaves more often, and 1 hit in 3 does far more damage.`),
   T('grave', 'Grave', '#6fe3b4', 650, 'bolt', `
     Spits ghost skulls, and raises the dead to fight for you.
     When a zombie dies near it, there is a 1 in 4 chance that its bones get up, walk back along the road and fight.
@@ -365,6 +499,25 @@ Fireworks|frag4 jack.08|#ff4fd8 orbs6 bolts|Rockets burst into 7, and kills may 
 Stun Rockets|t.35|#ffe14a coils3 racks|Every zombie caught in a blast has about a 1 in 3 chance of being stunned.
 Nuke|chg6 s1.2|#9dff3c skulls sun|Every fifth missile is a nuke, with 6 times the damage over a huge area.
 Orbital Cannon|met3 ab10|#ffffff dish gyro|3 extra missiles every 4 seconds. Ability: Barrage rains missiles on the whole map.`),
+  T('school', 'School', '#8ac46a', 740, 'none', `
+    Teaches your other towers for free.
+    After every round, the lowest-level tower in reach goes up a level at no cost. The school itself does not attack.
+    Cheap towers packed close together
+    Towers that are waiting to evolve`, { dmg: 30, rate: .8, range: 4.2, teach: 1 }, `
+Academy|teach1|#5ab0ff flags|Teaches two levels after every round instead of one.
+Boot Camp|adm.15|#ff8a5a swords2|Trains fighters. Towers nearby also hit 15% harder.
+University|teach1 g1.2|#ffd24a pillars|Teaches three levels a round, to towers farther away.
+Library|acost.12|#c89a6a lamps|Towers nearby pay 12% less for levels and evolutions.
+War College|adm.12 asp.1|#ff5a5a cannon flags|Towers nearby hit 27% harder in all, and attack 10% faster.
+Science Club|arg.12 adet1|#5affd8 dish|Towers nearby reach 12% farther, and can see ghosts.
+Ivy League|teach2|#4fc06a vines tree|Teaches five levels after every round. Nothing learns faster.
+Scholarship|cash2 int.02|#7dffb0 coins4|Students pay it back. Earns money every round, plus 2% interest on what you have saved.
+Grand Library|acost.13 g1.2|#b08aff spires lamps|Levels and evolutions nearby cost 25% less, and it reaches farther.
+School of Luck|aluck.08|#ff6ad0 dice3 halo|Gambles on towers nearby win 8% more often, whatever their level.
+Drill Sergeant|asp.2 adm.1|#ff3d3d flags racks|Towers nearby attack 30% faster in all, and hit even harder.
+Magic School|met2|#c77dff shards4 moon|Students practice outside. 2 spells fall on zombies every 4 seconds.
+Robotics Lab|dron2|#8ab8ff gears3 antenna|The students build two flying robots that hunt zombies.
+Observatory|arg.15 met1|#ffe98a bigeye dish|Towers nearby reach 27% farther in all, and a falling star hits a zombie every 4 seconds.`),
   T('chrono', 'Chrono', '#5ad1c8', 780, 'pulse', `
     Slows time for every zombie around it.
     Each pulse hurts everything in range a little and slows it by almost half.
@@ -512,6 +665,22 @@ The Oracle|m1 s.5 d1.5|#5affea bigeye gyro halo|Three much bigger stars at a tim
 Cluster Bombs|frag3|#ffb020 barrels2 lamps|Every explosion throws out three smaller ones.
 Shell Shock|t.25 d1.4|#4dc8ff tanks stacks|Hits 40% harder, and about one zombie in three is stunned.
 Big Boss Boom|d1.6 big1 boom1|#ff2a2a cannon flames horns crown|Hurts bosses twice as much, and zombies Rocco kills explode.`),
+  H('duke', 'Duke', 'the Gunslinger', '#d9a066', 700, 'snipe', `
+    Never misses, and can shoot anything on the map.
+    One bullet at a time from a long revolver, with a good chance of a critical hit.
+    Bosses and runaways
+    Big crowds`, { dmg: 46, rate: .42, range: 6, crit: .15 }, `
+Quick Draw|m1|#e0b060 cape barrels2|Draws a second revolver and shoots two zombies at once.
+Bounty Hunter|o.4 x.15|#d9705a swords2 coins5|Lands more critical hits, and his kills pay 40% more.
+Legend of the West|hop2 d1.5|#f0d080 sun crown throne|Hits 50% harder, and every bullet bounces to two more zombies.`),
+  H('olive', 'Olive', 'the Bartender', '#9fc46a', 650, 'lob', `
+    Her drinks slow zombies down and speed your towers up.
+    Every glass splashes a group and slows it. Towers inside her ring attack 8% faster. She cannot hit flyers.
+    Packed groups, and a base full of towers
+    Flyers`, { dmg: 26, rate: .5, range: 4.6, splash: 1.2, slow: .35, asp: .08 }, `
+Spilled Drinks|pool1|#8ac0c8 tanks|Every glass leaves a puddle that keeps hurting zombies.
+House Special|asp.1 g1.15|#d98ab0 lamps orbs3|Nearby towers attack even faster, and she throws farther.
+Top Shelf|m1 d1.5 t.12|#e8c878 crown pillars minis3|Throws two drinks at a time that hit 50% harder and can stun.`),
 ];
 const TD: Record<string, TowerDef> = {}; [...TOWERS, ...HEROES].forEach(t => TD[t.id] = t);
 const EVO_LV = [10, 20, 30];
@@ -538,13 +707,15 @@ const ABILITIES: Ability[] = [{ name: '', cd: 0, text: '', icon: '' },
   { name: 'Ground Slam', cd: 45, text: 'Hurts and stuns every zombie on the map.', icon: 'quake', do: { dmg: 5, stun: 2 } }, { name: 'Throw Out', cd: 55, text: 'Hurts every zombie and throws it back up the road.', icon: 'wind', do: { dmg: 5, push: 9 } }, { name: 'Last Call', cd: 60, text: 'Finishes off every zombie under 35% health. Bosses lose 5%.', icon: 'skull', do: { exec: .35 } },
   { name: 'Power Cut', cd: 45, text: 'Stuns every zombie and tears off armor and shields.', icon: 'lamp', do: { stun: 3, strip: 1 } }, { name: 'Overdrive', cd: 60, text: 'All your towers attack twice as fast for 10 seconds.', icon: 'bolt', do: { over: 10 } }, { name: 'Thunderstorm', cd: 50, text: 'Lightning strikes every zombie on the map very hard.', icon: 'sun', do: { dmg: 14 } },
   { name: 'Slow Hands', cd: 45, text: 'Every zombie walks 60% slower for 8 seconds.', icon: 'clock', do: { slow: 8 } }, { name: 'Bad Omen', cd: 55, text: 'Every zombie takes 50% more damage for 8 seconds.', icon: 'eye', do: { vul: 8 } }, { name: 'Twist of Fate', cd: 70, text: 'Sends every zombie except bosses far back down the road.', icon: 'hole', do: { back: 14, dmg: 4 } },
-  { name: 'Carpet Bomb', cd: 45, text: 'Bombs the whole map for 3 seconds.', icon: 'rocket', do: { barr: 1 } }, { name: 'Dynamite Stick', cd: 50, text: 'Takes 40% off the toughest zombie. Bosses lose 8%.', icon: 'mine', do: { big: .4 } }, { name: 'The Big One', cd: 70, text: 'One blast hits every zombie very hard and stuns them.', icon: 'quake', do: { dmg: 14, stun: 2.5 } }];
-const HERO_AB: Record<string, number[]> = { ace: [11, 12, 13], lady: [14, 15, 16], bruno: [17, 18, 19], volt: [20, 21, 22], zara: [23, 24, 25], rocco: [26, 27, 28] };
+  { name: 'Carpet Bomb', cd: 45, text: 'Bombs the whole map for 3 seconds.', icon: 'rocket', do: { barr: 1 } }, { name: 'Dynamite Stick', cd: 50, text: 'Takes 40% off the toughest zombie. Bosses lose 8%.', icon: 'mine', do: { big: .4 } }, { name: 'The Big One', cd: 70, text: 'One blast hits every zombie very hard and stuns them.', icon: 'quake', do: { dmg: 14, stun: 2.5 } },
+  { name: 'Warning Shot', cd: 45, text: 'Hurts every zombie, and all but bosses run away for 2 seconds.', icon: 'target', do: { fear: 2, dmg: 4 } }, { name: 'Dead or Alive', cd: 65, text: 'For 10 seconds zombies take 50% more damage and pay double.', icon: 'cash', do: { vul: 10, rush: 10 } }, { name: 'High Noon', cd: 60, text: 'Shoots every zombie hard, and takes 35% off the toughest one. Bosses lose 8%.', icon: 'sun', do: { dmg: 9, big: .35 } },
+  { name: 'Round of Drinks', cd: 45, text: 'Splashes every zombie and slows it by 60% for 7 seconds.', icon: 'snow', do: { slow: 7, dmg: 3 } }, { name: 'Happy Hour', cd: 60, text: 'All your towers attack twice as fast for 9 seconds.', icon: 'clock', do: { over: 9 } }, { name: 'On the Rocks', cd: 60, text: 'Stuns every zombie for 4 seconds. They take 50% more damage while it lasts.', icon: 'snow', do: { stun: 4, vul: 4 } }];
+const HERO_AB: Record<string, number[]> = { ace: [11, 12, 13], lady: [14, 15, 16], bruno: [17, 18, 19], volt: [20, 21, 22], zara: [23, 24, 25], rocco: [26, 27, 28], duke: [29, 30, 31], olive: [32, 33, 34] };
 // What each tower is for.
 const CLASSES: { id: string; name: string; one: string; icon: string; text: string; ids: string[] }[] = [
-  { id: 'attack', name: 'Attackers', one: 'Attacker', icon: 'sword', text: 'hit hard, a few zombies at a time', ids: ['blade', 'dice', 'hawk', 'cards', 'plasma', 'prism', 'light'] },
-  { id: 'blast', name: 'Blasters', one: 'Blaster', icon: 'flame', text: 'hurt whole crowds at once', ids: ['fire', 'earth', 'storm', 'venom', 'swarm', 'void'] },
-  { id: 'control', name: 'Control', one: 'Control', icon: 'snow', text: 'slow, push and block zombies', ids: ['frost', 'gale', 'thorn', 'tide'] },
-  { id: 'summon', name: 'Summoners', one: 'Summoner', icon: 'turret', text: 'make helpers that fight for you', ids: ['forge', 'grave', 'sky'] },
-  { id: 'support', name: 'Support', one: 'Support', icon: 'heart', text: 'help your other towers and your wallet', ids: ['mint', 'beacon', 'chrono'] }];
+  { id: 'attack', name: 'Attackers', one: 'Attacker', icon: 'sword', text: 'hit hard, a few zombies at a time', ids: ['blade', 'dice', 'mimic', 'bandit', 'hawk', 'cards', 'plasma', 'prism', 'light'] },
+  { id: 'blast', name: 'Blasters', one: 'Blaster', icon: 'flame', text: 'hurt whole crowds at once', ids: ['fire', 'earth', 'storm', 'venom', 'train', 'swarm', 'void'] },
+  { id: 'control', name: 'Control', one: 'Control', icon: 'snow', text: 'slow, push and block zombies', ids: ['frost', 'gale', 'thorn', 'bubble', 'magnet', 'tide'] },
+  { id: 'summon', name: 'Summoners', one: 'Summoner', icon: 'turret', text: 'make helpers that fight for you', ids: ['knight', 'forge', 'puppet', 'grave', 'sky'] },
+  { id: 'support', name: 'Support', one: 'Support', icon: 'heart', text: 'help your other towers and your wallet', ids: ['mint', 'beacon', 'school', 'chrono'] }];
 const classOf = (k: string) => CLASSES.find(c => c.ids.includes(k));

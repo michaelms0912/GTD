@@ -6,7 +6,8 @@ const COMBOS: Record<string, [string, string]> = {};
   ['chrono', 'void', 'Time Rift', 'stun'], ['prism', 'light', 'Prismatic', 'crit'], ['venom', 'frost', 'Brittle Rot', 'crit'], ['dice', 'light', 'Lucky Break', 'crit'], ['thorn', 'fire', 'Brush Fire', 'boom'], ['thorn', 'venom', 'Nettle Sting', 'crit'],
   ['blade', 'storm', 'Conductor', 'boom'], ['blade', 'frost', 'Clean Cut', 'crit'], ['hawk', 'light', 'Silver Bullet', 'crit'], ['hawk', 'chrono', 'Bullet Time', 'crit'], ['cards', 'dice', 'Full House', 'crit'], ['cards', 'fire', 'Hot Hand', 'boom'], ['mint', 'dice', 'Side Bet', 'crit'],
   ['mint', 'earth', 'Gold Vein', 'boom'], ['forge', 'tide', 'Quench', 'stun'], ['grave', 'light', 'Exorcism', 'crit'], ['grave', 'void', 'Underworld', 'stun'], ['sky', 'gale', 'Tailwind', 'boom'], ['sky', 'storm', 'Air Raid', 'boom'], ['swarm', 'venom', 'Angry Bees', 'boom'],
-  ['plasma', 'tide', 'Flash Boil', 'boom'], ['prism', 'frost', 'Ice Mirror', 'crit'], ['chrono', 'earth', 'Rockfall', 'stun']] as string[][]).forEach(([a, b, n, f]) => { COMBOS[a + b] = [n, f]; COMBOS[b + a] = [n, f]; });
+  ['plasma', 'tide', 'Flash Boil', 'boom'], ['prism', 'frost', 'Ice Mirror', 'crit'], ['chrono', 'earth', 'Rockfall', 'stun'], ['magnet', 'fire', 'Smelter', 'boom'], ['magnet', 'storm', 'Supercharge', 'stun'], ['bubble', 'storm', 'Static Pop', 'boom'], ['bubble', 'frost', 'Snow Globe', 'stun'],
+  ['train', 'thorn', 'Derailed', 'stun'], ['train', 'earth', 'Cave-in', 'boom'], ['knight', 'light', 'Crusade', 'crit'], ['knight', 'fire', 'Flaming Sword', 'crit'], ['puppet', 'grave', 'Last Dance', 'stun'], ['mimic', 'cards', 'Bluff', 'crit'], ['bandit', 'dice', 'Double Down', 'crit']] as string[][]).forEach(([a, b, n, f]) => { COMBOS[a + b] = [n, f]; COMBOS[b + a] = [n, f]; });
 const WILD = ['fire', 'frost', 'storm', 'tide', 'gale', 'earth', 'venom', 'light', 'void'];
 
 interface ZombieDef { name: string; hp: number; speed: number; gold: number; from: number; w: number; size: number; lives: number; armor?: number; shield?: number; ghost?: boolean; fly?: boolean; note: string; }
@@ -90,7 +91,7 @@ const PERKS: Perk[] = [
   { id: 'boss', name: 'Boss hunter', icon: 'skull', max: 5, price: 60, text: n => `Towers do ${4 * n}% more damage to bosses.` },
   { id: 'plat', name: 'Coin collector', icon: 'plat', max: 5, price: 60, text: n => `Earn ${8 * n}% more platinum.` }];
 const perkPrice = (p: Perk, n: number) => Math.round(p.price * (1 + .6 * n));
-const HERO_PRICE: Record<string, number> = { ace: 0, lady: 120, bruno: 120, volt: 150, zara: 150, rocco: 150 };
+const HERO_PRICE: Record<string, number> = { ace: 0, lady: 120, bruno: 120, volt: 150, zara: 150, rocco: 150, duke: 180, olive: 180 };
 interface Feat { id: string; name: string; text: string; stat: string; goal: number; plat: number; }
 const FEATS: Feat[] = [
   { id: 'k1', name: 'First blood', text: 'Destroy 100 zombies', stat: 'kills', goal: 100, plat: 10 }, { id: 'k2', name: 'Exterminator', text: 'Destroy 5,000 zombies', stat: 'kills', goal: 5000, plat: 50 }, { id: 'k3', name: 'One man army', text: 'Destroy 50,000 zombies', stat: 'kills', goal: 50000, plat: 150 },
@@ -99,4 +100,4 @@ const FEATS: Feat[] = [
   { id: 'g1', name: 'Feeling lucky', text: 'Win 10 level gambles', stat: 'gwins', goal: 10, plat: 20 }, { id: 'g2', name: 'Five at once', text: 'Win a +5 level gamble', stat: 'g5', goal: 1, plat: 50 }, { id: 'g3', name: 'Long shot', text: 'Win a x10 spin of the Money Wheel', stat: 'w10', goal: 1, plat: 60 },
   { id: 'g4', name: 'Touched by fate', text: 'Spin a Divine buff', stat: 'divine', goal: 1, plat: 100 }, { id: 'g5', name: 'Cursed', text: 'Spin 10 Curses', stat: 'curses', goal: 10, plat: 20 }, { id: 'g6', name: 'Sure bet', text: 'Win 10 round bets', stat: 'betw', goal: 10, plat: 40 },
   { id: 'b1', name: 'Boss slayer', text: 'Destroy 10 bosses', stat: 'bosses', goal: 10, plat: 40 }, { id: 'f1', name: 'Airtight', text: 'Clear 10 rounds in a row without a leak', stat: 'clean', goal: 10, plat: 30 }, { id: 'c1', name: 'Combo artist', text: 'Set off 200 combos', stat: 'combos', goal: 200, plat: 40 },
-  { id: 't1', name: 'Collector', text: 'Build all 23 towers', stat: 'built', goal: 23, plat: 60 }, { id: 'm1', name: 'World tour', text: 'Clear round 10 on 10 maps', stat: 'toured', goal: 10, plat: 80 }, { id: 'd1', name: 'Regular', text: 'Finish 3 daily challenges', stat: 'dailies', goal: 3, plat: 60 }, { id: 's1', name: 'Big spender', text: 'Use 20 power-ups', stat: 'used', goal: 20, plat: 30 }];
+  { id: 't1', name: 'Collector', text: 'Build all 31 towers', stat: 'built', goal: 31, plat: 60 }, { id: 'm1', name: 'World tour', text: 'Clear round 10 on 10 maps', stat: 'toured', goal: 10, plat: 80 }, { id: 'd1', name: 'Regular', text: 'Finish 3 daily challenges', stat: 'dailies', goal: 3, plat: 60 }, { id: 's1', name: 'Big spender', text: 'Use 20 power-ups', stat: 'used', goal: 20, plat: 30 }];

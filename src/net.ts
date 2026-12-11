@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION. Two-player co-op: the host runs the game, the guest sends orders. Players swap two codes; there is no game server.
-const E_KEYS = ['id', 'k', 'tier', 'lane', 'd', 'hp', 'max', 'x', 'z', 'yaw', 'slowT', 'stunT', 'dotT', 'hurt', 'shield', 'smax', 'boss', 'fast', 'size', 'under', 'lift', 'iceT', 'fearT', 'strip', 'vulT', 'skulls'] as const;
+const E_KEYS = ['id', 'k', 'tier', 'lane', 'd', 'hp', 'max', 'x', 'z', 'yaw', 'slowT', 'stunT', 'dotT', 'hurt', 'shield', 'smax', 'boss', 'fast', 'size', 'under', 'lift', 'iceT', 'fearT', 'strip', 'vulT', 'skulls', 'bub'] as const;
 const S_KEYS = ['x', 'y', 'z', 'sx', 'sz', 'tx', 'tz', 'k', 't', 'T', 'kind', 'big', 'sub', 'c', 'el', 'a'] as const, U_KEYS = ['id', 'kind', 'k', 'x', 'y', 'z', 'yaw', 'fire', 'evo', 'tw', 'q', 'tgt'] as const, Z_KEYS = ['id', 'kind', 'x', 'z', 'r', 't', 'T', 'k', 'n', 'cd', 'd', 'lane', 'keep'] as const, M_KEYS = ['id', 'kind', 'k', 'x', 'z', 'yaw', 'r', 'v', 't', 'n'] as const;
 const W_KEYS = ['round', 'phase', 'lives', 'players', 'towers', 'buffs', 'spins', 'free', 'bets', 'time', 'waveT', 'par', 'auto', 'items', 'rule', 'turn', 'over', 'rush', 'lantern', 'used', 'clover', 'loaded', 'insure', 'freeplay', 'kills', 'vent', 'leaked'] as const;
 class Net {

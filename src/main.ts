@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION. Wires everything together: the loop, the mouse and keys, and what happens on screen.
-const app = { scene: 'title', world: null as World | null, me: 0, local: false, net: null as Net | null, pal: {} as Record<string, number>, daily: false, sel: 0, placing: '', aim: '', hover: null as [number, number] | null, hoverTower: 0, speed: 1, streak: 0, dirty: true };
+const app = { scene: 'title', world: null as World | null, me: 0, local: false, net: null as Net | null, pal: {} as Record<string, number>, daily: false, sel: 0, placing: '', aim: '', hover: null as [number, number] | null, hoverTower: 0, hoverZ: 0, low: 0, speed: 1, streak: 0, dirty: true };
 let R: Renderer, R2: Renderer | null = null, live: [string, number, number, number, number][] = [], acc = 0, lastT = 0, clock = 0, netT = 0, outbox: Ev[] = [], count: Record<string, number> = {}, countT = 0, refused = 9, ghost: [number, number] = [0, 0];
 const guest = () => !!app.net && !app.net.host;
 
@@ -21,7 +21,7 @@ function onEvent(e: Ev) {
       if (p === app.me && app.scene === 'game') { if (ui.modal === 'gamble' && ui.gid === id) { ui.gres = { ok: win || lost === 'safe', text: text + '.' }; const [a, b] = wheelSpot(); if (win) confetti(a, b, 90); else shakeBox(); } else toast(text + '.', win ? 'good' : 'bad'); if (win) { tally('gwins'); if (e[7] === 5) tally('g5'); } } break; }
     case 'txt': say(x, z, e[3], e[4]); break;
     case 'combo': say(x, z, e[3], '#ffe27a'); ring(x, z, 1.6, '#ffe27a', .4); burst(x, .7, z, '#ffe27a', 9, 3); sfx('boom'); if (app.scene === 'game') plus('combos'); break;
-    case 'die': { const boss = !!e[6], c = boss ? '#ffc53d' : TIER_COL[e[4] - 1] || '#ffffff'; if (boss || calm || app.scene !== 'game') { burst(x, .7, z, c, boss ? 150 : 8, boss ? 7 : 2.4, boss ? .22 : .13); burst(x, .6, z, '#3a3048', boss ? 40 : 4, 2, .13, { e: .2 }); } sfx(boss ? 'evo' : 'die'); if (app.scene !== 'game') break; plus('kills'); if (e[5] > 0) { say(x, z, '+$' + money(e[5]), '#ffd66b', boss); if (boss || e[3] === 'gold' || Math.random() < .5) { const [a, b] = pageAt(x, .8, z); coins(a, b, boss ? 16 : e[3] === 'gold' ? 6 : 1); } } if (boss) { plus('bosses'); R.shake = .6; banner(`${e[6]} is down`, '', '#ffc53d'); flash(x, z, '#ffc53d', 10); ring(x, z, 6, '#ffc53d', 1, .2); column(x, z, '#ffc53d', 2, 12, 1.2); } break; }
+    case 'die': { const boss = !!e[6], c = boss ? '#ffc53d' : TIER_COL[e[4] - 1] || '#ffffff'; if (boss || calm || app.scene !== 'game') { burst(x, .7, z, c, boss ? 150 : 8, boss ? 7 : 2.4, boss ? .22 : .13); burst(x, .6, z, '#3a3048', boss ? 40 : 4, 2, .13, { e: .2 }); } sfx(boss ? 'evo' : 'die'); if (app.scene !== 'game') break; plus('kills'); if (e[5] > 0) { if (boss || e[3] === 'gold') say(x, z, '+$' + money(e[5]), '#ffd66b', boss); if (boss || e[3] === 'gold' || Math.random() < .12) { const [a, b] = pageAt(x, .8, z); coins(a, b, boss ? 16 : e[3] === 'gold' ? 6 : 1); } } if (boss) { plus('bosses'); R.shake = .6; banner(`${e[6]} is down`, '', '#ffc53d'); flash(x, z, '#ffc53d', 10); ring(x, z, 6, '#ffc53d', 1, .2); column(x, z, '#ffc53d', 2, 12, 1.2); } break; }
     case 'boom': burst(x, .4, z, e[3], Math.round(8 + e[4] * 5), 1.6 + e[4] * 1.2, .15); ring(x, z, e[4], e[3], .3); flash(x, z, e[3], 2 + e[4] * 1.5); sfx('boom'); break;
     case 'pop': burst(x, e[2], e[3], e[4], 4, 1.6, .09); break;
     case 'shot': sfx('shot'); break;
@@ -32,6 +32,10 @@ function onEvent(e: Ev) {
     case 'cone': for (let i = 0; i < 9 && fx.bits.length < 700; i++) { const a = e[3] + (Math.random() - .5) * .9, v = e[4] / .5 * (.7 + Math.random() * .5); fx.bits.push({ x, y: 1.5, z, vx: Math.sin(a) * v, vy: -1.4 + Math.random(), vz: Math.cos(a) * v, t: 0, T: .42 + Math.random() * .12, s: .16 + Math.random() * .16, c: mixc(e[5], '#ffffff', Math.random() * .3), e: 1.3, g: 0 }); } sfx('cone'); break;
     case 'sky': column(x, z, e[3], .9 + e[4] * .5, 13, .45); ring(x, z, e[4], e[3], .35); burst(x, .3, z, e[3], 10, 2.4, .11); flash(x, z, e[3], 3); sfx('rail'); break;
     case 'ring': ring(x, z, e[3], e[4]); break;
+    case 'bite': burst(x, .7, z, '#ffffff', 5, 1.6, .1); ring(x, z, .7 * e[3], e[4], .22); sfx('pop'); break;
+    case 'suck': ring(x, z, e[3], e[4], .4); ring(x, z, e[3] * .6, '#ffffff', .25); sfx('zap'); break;
+    case 'burst': burst(x, .9, z, '#cfeeff', 12, 2.2, .11); ring(x, z, e[3], '#bfe8ff', .3); sfx('pop'); break;
+    case 'toot': dust(x, z, 8, 1.6); sfx('toot'); break;
     case 'nova': ring(x, z, e[3], e[4], .6, .22); ring(x, z, e[3] * .7, '#ffffff', .45); flash(x, z, e[4], e[3]); burst(x, .4, z, e[4], 40, e[3] * 1.5, .16, { up: .5 }); dust(x, z, 20, 4); R.shake = Math.max(R.shake, .16); sfx('boom'); break;
     case 'grab': ring(x, z, .8, e[4], .5, .3); burst(x, .4, z, e[4], 8, 1.6); break;
     case 'exec': say(x, z, 'Finished', '#ff8aa0'); ring(x, z, 1.1, '#ff4d6a', .3, .3); burst(x, 1, z, '#ff4d6a', 12, 3.4); break;
@@ -53,7 +57,8 @@ function onEvent(e: Ev) {
     case 'wheel': if (e[1] === app.me) { const [, , r, m, win, st, ch] = e; ui.mres = null; moneyRing.at = performance.now(); moneyRing.r = r; spinWheel(r, ch, win, TUNE.wheelTime); later(TUNE.wheelTime + .05, () => { ui.mres = { ok: win, text: win ? `You won $${money(st * m)}.` : `You lost $${money(st)}.` }; sfx(win ? 'win' : 'lose'); if (ui.modal === 'wheel') { const [a, b] = wheelSpot(); if (win) { confetti(a, b, 60 + m * 14); coins(a, b, Math.min(24, 6 + m * 3), 'cash', 120); } else shakeBox(); } else toast(ui.mres.text, win ? 'good' : 'bad'); if (win && m === 10) tally('w10'); }); } break;
     case 'toast': toast(e[1] + (/[.!]$/.test(e[1]) ? '' : '.')); break;
     case 'won': case 'over': {
-      countUp(); ui.modal = 'end'; app.placing = app.aim = ''; if (!app.net && !app.daily) { profile.game = null; keep(); } if (n === 'won') { if (w.mode.id !== 'sandbox') tally('wins'); sfx('evo'); sfx('plat'); party(); } else { sfx('lose'); R.shake = .5; } break; }
+      countUp(); ui.modal = 'end'; app.placing = app.aim = ''; ui.again = ''; let back: any = null; if (n === 'over' && !app.net && !app.daily && w.tries > 0 && w.mark) { back = JSON.parse(w.mark); back.tries = w.tries - 1; back.lives = Math.max(back.lives, Math.ceil(w.diff.lives * TUNE.tryLives)); ui.again = JSON.stringify(back); }
+      if (!app.net && !app.daily && !app.local) { profile.game = back; keep(); } if (n === 'won') { if (w.mode.id !== 'sandbox') tally('wins'); sfx('evo'); sfx('plat'); party(); } else { sfx('lose'); R.shake = .5; } break; }
   }
 }
 function party() { for (let i = 0; i < 6; i++) later(i * .4, () => confetti(innerWidth * (.15 + Math.random() * .7), innerHeight * .75, 60, 900)); }
@@ -87,15 +92,18 @@ function startGame(map: string, nP: number, o: Partial<GameOpt> = {}, seed = (Da
 }
 const myGame = (): Partial<GameOpt> => ({ diff: ui.diff, mode: ui.mode, perks: [profile.perks, app.net ? app.pal : profile.perks] });
 let shown = '';
-function loadMap(w: World) { const m = w.map; if (shown !== m.id) { shown = m.id; const [a, b] = paintMap(m, w.roads); R.ground(a, b); R.sunC = m.theme.sun; R.amb = m.theme.amb; } scenery(w); }
-function scenery(w: World) { R.clearStatic(); live = placeProps(R.spen, w.map, w); }
+function loadMap(w: World) { const m = w.map; if (shown !== m.id) { shown = m.id; const [a, b] = paintMap(m, w.roads); R.ground(a, b); const dim = m.mech === 'dark' || m.mech === 'grotto'; R.sunC = m.theme.sun.map((q, i) => dim ? q + .25 : q * .75 + [.42, .38, .32][i]) as V3; R.amb = m.theme.amb.map((q, i) => dim ? q + .14 : q * .5 + [.3, .31, .36][i]) as V3; R.fog = [0, 0, 0]; R.gloss = ({ tile: .9, metal: .7, ice: 1, swamp: .35, rock: .25, grass: .06, sand: .1 } as Record<string, number>)[m.theme.pattern]; } scenery(w); }
+function scenery(w: World) { R.clearStatic(); R.table = w === demo; live = placeProps(R.spen, w.map, w, R.table); }
 function go(s: string) {
-  const was = app.scene; app.scene = s; document.body.className = s === 'game' ? 'in' : 'out'; if (s !== 'game') { ui.modal = ''; if (s !== 'coop' || was === 'game') { if (!demo) demo = makeDemo(); clearFx(); loadMap(demo); } } ui.tip = ''; app.dirty = true; for (const id of ['side', 'hud', 'dock']) if (s !== 'game') patch(id, ''); layout();
+  const was = app.scene; app.scene = s; document.body.className = s === 'game' ? 'in' : 'out'; if (s !== 'game') { ui.modal = ''; if (s !== 'coop' || was === 'game') { if (!demo) demo = makeDemo(); clearFx(); loadMap(demo); } } ui.tip = ''; app.dirty = true; for (const id of ['side', 'hud', 'dock']) if (s !== 'game') patch(id, ''); ui.drawer = false; shell(); layout();
 }
 /** Change scene behind a closing and opening shutter. */
 function travel(f: () => void) { sfx('whoosh'); wipe(f); }
 function quit() { ui.modal = ''; if (app.net) { app.net.close(); app.net = null; } app.world = null; app.me = 0; app.local = false; flush(); go('menu'); }
-function layout() { const r = $('stage').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); R.resize(r.width * d, r.height * d); const ov = $('ov') as HTMLCanvasElement; ov.width = r.width * d; ov.height = r.height * d; if (app.scene === 'game') R.fit(); else { R.zoom = 1; R.pan = [0, 0]; R.fit(); } }
+/** Is the tower menu tucked away? It slides back over the map when asked for, or when a tower is chosen. */
+const wide = () => app.scene === 'game' && !profile.pinned, drawer = () => wide() && !app.placing && !app.aim && (ui.drawer || !!app.sel);
+function shell() { const c = document.body.classList; c.toggle('wide', wide()); c.toggle('drawer', drawer()); c.toggle('card', app.scene === 'game' && !!app.world && !!app.sel && !!app.world.tw(app.sel)); }
+function layout() { const r = $('stage').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); const hh = r.height * d, g = profile.set.gfx === 'fast' ? 2 : profile.set.gfx === 'sharp' ? 0 : app.low; R.resize(r.width * d, hh, g ? Math.round(Math.min(Math.max(hh, TUNE.sharp), hh * 2) * [1, .72, .5][g]) : 0); const ov = $('ov') as HTMLCanvasElement; ov.width = r.width * d; ov.height = r.height * d; if (app.scene !== 'game') { R.zoom = 1; R.pan = [0, 0]; } R.fit(Math.min(.14, 62 / r.height), Math.min(.12, 58 / r.height)); }
 
 // ---- the battle going on behind the menus
 let demo: World | null = null;
@@ -103,7 +111,7 @@ function makeDemo() {
   const w = new World('plaza', 1, 5), spots: number[][] = []; w.round = 12; w.phase = 'wave'; w.lives = 1e9;
   // towers stand along the road at the back and the sides, so the middle stays clear for the buttons
   for (let x = -18; x <= 18; x += .5) for (let z = -10; z <= 6; z += .5) { const d = w.roads[0].dist(x, z); if (d > 1.7 && d < 2.8 && Math.hypot(x, z) > 5.4 && !(z > 1 && Math.abs(x) < 8) && spots.every(q => Math.hypot(q[0] - x, q[1] - z) > 4.1)) spots.push([x, z]); }
-  const ks: [string, number[]][] = [['frost', [0, 0]], ['fire', [0, 1]], ['gale', [0]], ['cards', [0]], ['storm', [0]], ['prism', [1]], ['dice', [0]], ['venom', [0, 1]], ['void', [0, 1]], ['swarm', [0]], ['light', [0]], ['thorn', [1]], ['hawk', [0]], ['tide', [0]]];
+  const ks: [string, number[]][] = [['frost', [0, 0]], ['fire', [0, 1]], ['gale', [0]], ['cards', [0]], ['storm', [0]], ['prism', [1]], ['bandit', [0]], ['bubble', [0]], ['train', [0]], ['knight', [1]], ['light', [0]], ['thorn', [1]], ['hawk', [0]], ['tide', [0]]];
   spots.slice(0, ks.length).forEach(([x, z], i) => w.addTower(ks[i][0], x, z, 0, 8 + i, ks[i][1], 0)); w.syncUnits(); w.ev = []; return w;
 }
 function tickDemo(dt: number) {
@@ -115,7 +123,9 @@ function tickDemo(dt: number) {
 const cam = { z: 1, x: 0, y: 0, t: 9, from: [0, 0] };
 function runCam(dt: number) {
   if (app.scene !== 'game') return; if (calm) cam.t = 9; if (cam.t < 2.2) { cam.t += dt; const k = clamp((cam.t - .35) / 1.8), u = k * k * (3 - 2 * k); R.zoom = 2 - u; R.pan = [cam.from[0] * (1 - u), cam.from[1] * (1 - u)]; R.view(); return; }
-  const hx = TUNE.mapX * (1 - 1 / cam.z), hz = TUNE.mapZ * (1 - 1 / cam.z); cam.x = clamp(cam.x, -hx, hx); cam.y = clamp(cam.y, -hz, hz); const k = 1 - Math.pow(.00002, dt); R.zoom += (cam.z - R.zoom) * k; R.pan = [R.pan[0] + (cam.x - R.pan[0]) * k, R.pan[1] + (cam.y - R.pan[1]) * k]; R.view();
+  const hx = TUNE.mapX * (1 - 1 / cam.z), hz = TUNE.mapZ * (1 - 1 / cam.z); cam.x = clamp(cam.x, -hx, hx); cam.y = clamp(cam.y, -hz, hz); const k = 1 - Math.pow(.00002, dt); R.zoom += (cam.z - R.zoom) * k; R.pan = [R.pan[0] + (cam.x - R.pan[0]) * k, R.pan[1] + (cam.y - R.pan[1]) * k];
+  // when a card slides over the tower that was just chosen, the map moves aside so the tower can still be seen
+  const t = app.scene === 'game' && app.world && app.sel && !app.placing && !app.aim ? app.world.tw(app.sel) : undefined, W = $('gl').clientWidth; let aside = 0; if (t) { const u = (R.project(t.x + 1, 0, t.z)[0] - R.project(t.x, 0, t.z)[0]) * W; aside = Math.max(0, (R.project(t.x, 0, t.z)[0] * W + R.slide * u - ($('side').offsetLeft - $('stage').offsetLeft - 70)) / u); } R.slide += (aside - R.slide) * (calm ? 1 : Math.min(1, dt * 7)); R.view();
 }
 
 // ---- drawing the battle
@@ -123,12 +133,12 @@ function orbiter(p: Pen, k: string, x: number, y: number, z: number, a: number, 
   p.at(x, y, z, -a, 1.25); switch (k) {
     case 'blade': p.ry(t * 14); p.put('cyl', 0, 0, 0, .5, .07, .5, '#dfe6ff', .2); for (let i = 0; i < 6; i++) { p.ry(1.0472); p.push().move(.3, 0, 0).rz(-1.57).rx(.3); p.put('pyr', 0, .06, 0, .18, .26, .06, '#ffffff', .3); p.pop(); } p.put('cyl', 0, 0, 0, .18, .1, .18, c, 1); break;
     case 'dice': p.rx(t * 3).rz(t * 2.2); dieBlock(p, .62, '#ff3db8', .35); break; case 'earth': p.rx(t * 4); ballAt(p, .36, '#9a7e54', '#6f5836'); break; case 'frost': p.put('gem', 0, 0, 0, .4, .8, .4, '#bff2ff', .6); break; case 'swarm': p.ry(1.57); flierAt(p, t * 2, { body: '#ffc23a', wing: '#e8f8ff', head: '#3a2a10', eye: '#ff6a3a' }); break; case 'cards': p.ry(t * 4); cardFace(p, .42, true, .5); break; case 'grave': skullAt(p, .44, '#7fffc8'); break;
-    case 'thorn': p.rx(t * 3); p.put('gem', 0, 0, 0, .44, .44, .44, '#3fae52', .2); for (let i = 0; i < 4; i++) { p.rx(1.571); p.put('pyr', 0, .3, 0, .12, .2, .12, '#b8ff9a', .4); } break; default: p.ry(t * 3); p.put('gem', 0, 0, 0, .42, .6, .42, c, 1.1);
+    case 'thorn': p.rx(t * 3); p.put('gem', 0, 0, 0, .44, .44, .44, '#3fae52', .2); for (let i = 0; i < 4; i++) { p.rx(1.571); p.put('pyr', 0, .3, 0, .12, .2, .12, '#b8ff9a', .4); } break; case 'magnet': p.rx(1.57); gearAt(p, .34, '#9aa0ae', '#ff5a4a', t * 5); break; case 'knight': p.rx(1.4); swordAt(p, .9, '#ffd24a', .2); break; default: p.ry(t * 3); p.put('gem', 0, 0, 0, .42, .6, .42, c, 1.1);
   }
 }
 function drawWorld(w: World, dt: number) {
-  const t = clock, T = w.map.theme, p = R.pen, play = app.scene === 'game', dark = w.map.mech === 'dark'; R.begin(); R.time = t; R.fov = .62; let lamps = 0;
-  if (w.map.mech !== 'grotto') for (const [x, z] of w.lamps) { if (w.towers.some(q => Math.hypot(q.x - x, q.z - z) < 1.15)) continue; R.orb(x, 1.7, z, 1.2, T.lamp, .26); R.glow(x, z, 1.7, T.lamp, .1); if (lamps++ < 11) R.light(x, 1.6, z, dark ? 5.5 : 4.5, T.lamp, dark ? 2.6 : 1.4); }
+  const t = clock, T = w.map.theme, p = R.pen, play = app.scene === 'game', dark = w.map.mech === 'dark'; R.begin(); R.time = t; R.fov = play ? TUNE.viewFov : .62; let lamps = 0;
+  if (w.map.mech !== 'grotto') for (const [x, z] of w.lamps) { if (w.towers.some(q => Math.hypot(q.x - x, q.z - z) < 1.15)) continue; R.orb(x, 1.7, z, .9, T.lamp, dark ? .26 : .1); if (dark) R.glow(x, z, 1.7, T.lamp, .12); if (lamps++ < 11) R.light(x, 1.6, z, dark ? 5.5 : 3.5, T.lamp, dark ? 2.2 : .45); }
   for (const [k, x, z, s, yaw] of live) drawProp(p, k, x, z, s, yaw, T, t);
   for (const f of fx.flashes) { f.t += dt; R.light(f.x, 1.2, f.z, f.r * 1.6, f.c, 1.6 * Math.max(0, 1 - f.t / .3)); } fx.flashes = fx.flashes.filter(f => f.t < .3);
   for (const z of w.zones) { if (z.kind === 'spikes' && !guest()) { const q = z as any; if (q.born === undefined || q.born > t) q.born = t; } drawZone(p, z, t); if ((z.kind === 'pool') && R.lights.length < 24) R.light(z.x, .6, z.z, 3, TD[z.k] ? TD[z.k].color : '#ff6a1f', .7); }
@@ -140,8 +150,8 @@ function drawWorld(w: World, dt: number) {
     if (o.ult) drawUlt(p, o, t); else drawTower(p, pt.k, was ? v!.was : pt.evo, o.x, o.z, o.aim, t, o.fire, 1, 0, v ? poseOf(v, o) : undefined); p.flash = 0;
     // towers that stand close together share their glow, so a packed corner does not wash out to white
     let near = 0; for (const q of w.towers) if (q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 4) near++; const dim = 1 / (1 + .3 * near);
-    R.glow(o.x, o.z, 1.9, c, .3 * dim); R.ring(o.x, o.z, 1.2, w.players.length > 1 ? (o.p ? '#ff8ad0' : '#8ad8ff') : c, .4, .1, 0); if (o.fire > 0) R.orb(o.x, 2.4, o.z, .8, c, .26 * dim); if (R.lights.length < 25) R.light(o.x, 2, o.z, 3.4, c, (o.fire > 0 ? 1.3 : .8) * dim);
-    if (o.jam > 0) { R.ring(o.x, o.z, 1.3, '#ff3b4e', 1, .12, 8); R.orb(o.x, 2.2, o.z, .6, '#ff3b4e', .5 + .5 * Math.sin(t * 20)); } if (o.boost > 0 || w.over > 0) { R.ring(o.x, o.z, 1.3 + Math.sin(t * 9) * .1, '#ffe14a', .9, .12); if (Math.random() < dt * 6) burst(o.x, .4, o.z, '#ffe14a', 1, 1, .08, { g: -3 }); } if (o.lvl >= 30) R.beam(o.x, o.z, .7, 3.8, c, .24 * dim); if (o.lock > 0) R.ring(o.x, o.z, 1.5, '#ffc53d', 1, .12, 6);
+    R.glow(o.x, o.z, 1.7, c, .06 * dim); if (w.players.length > 1) R.ring(o.x, o.z, 1.2, o.p ? '#ff8ad0' : '#8ad8ff', .4, .1, 0); if (o.fire > 0) R.orb(o.x, 2.4, o.z, .7, c, .14 * dim); if (R.lights.length < 25) R.light(o.x, 2, o.z, 3.4, c, (o.fire > 0 ? .35 : .12) * dim);
+    if (o.jam > 0) { R.ring(o.x, o.z, 1.3, '#ff3b4e', 1, .12, 8); R.orb(o.x, 2.2, o.z, .6, '#ff3b4e', .5 + .5 * Math.sin(t * 20)); } if (o.boost > 0 || w.over > 0) { R.ring(o.x, o.z, 1.3 + Math.sin(t * 9) * .1, '#ffe14a', .9, .12); if (Math.random() < dt * 6) burst(o.x, .4, o.z, '#ffe14a', 1, 1, .08, { g: -3 }); } if (o.lock > 0) R.ring(o.x, o.z, 1.5, '#ffc53d', 1, .12, 6);
     o.parts.forEach((q, i) => { const s = w.stats(o, i), qc = w.color(q); for (let j = 0; j < s.orb; j++) { const a = w.time * 2.2 + j * TAU / s.orb, r = 1.75 + s.orb * .06, x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r; orbiter(p, q.k, x, .85, z, a, t, qc); R.orb(x, .85, z, .7, qc, .25); } for (let j = 0; j < s.spin; j++) { const a = w.time * .9 + j * TAU / s.spin, L = s.atk === 'snipe' ? 6 : s.range * 1.1, b: V3 = [o.x + Math.cos(a) * L, .7, o.z + Math.sin(a) * L], f: V3 = [o.x, 2.1, o.z]; p.line(f, b, .16, qc, 1.8); p.line(f, b, .07, '#ffffff', 1.2); R.orb(...b, .7, qc, .6); } });
   }
   for (const g of gone) { g.a += dt; const k = g.a / .4, pt = g.t.parts[0]; if (k < 1 && !g.t.ult) drawTower(p, pt.k, pt.evo, g.t.x, g.t.z, g.t.aim, t, 0, Math.max(.02, 1 - k * k), 0, { y: k * 1.4, w: 1 - k * .4, h: 1 + k * .3, spin: k * k * 9, tilt: k * .3 }); } gone = gone.filter(g => g.a < .4);
@@ -149,8 +159,8 @@ function drawWorld(w: World, dt: number) {
   const sel = play ? w.tw(app.sel) : undefined; if (sel) { const s = w.stats(sel, 0), v = feels.get(sel.id), k = v && !calm ? easeBack(v.sel / .35) : 1, c = w.color(sel.parts[0]); if (s.atk !== 'snipe' || s.adm || s.asp) { R.ring(sel.x, sel.z, s.range * k, c, .9, .04, 0); R.glow(sel.x, sel.z, s.range * k, c, .07); } R.ring(sel.x, sel.z, 1.3 + Math.sin(t * 4) * .06, '#ffffff', 1, .1, 6); }
   // zombies
   for (const e of w.enemies) {
-    const o = e as any; if (o.nx !== undefined) { e.x += (o.nx - e.x) * Math.min(1, dt * 14); e.z += (o.nz - e.z) * Math.min(1, dt * 14); } if (e.x < -90) continue; const a = zSeen.get(e.id)?.a ?? 9, pop = calm ? 1 : easeBack(a / (e.boss ? .8 : .35)), lift = e.lift > 0 ? Math.sin(Math.min(1, e.lift * 2) * Math.PI / 2) * .9 : 0;
-    drawZombie(p, e, t * (play ? app.speed : 1), { s: Math.max(.05, pop), y: lift, spin: e.lift > 0 && e.k !== 'flyer' ? t * 5 : 0 }); if (e.under > 0) continue; const g = e.k === 'gold' ? '#ffd24a' : TIER_COL[e.tier - 1] || '#ffffff'; R.ring(e.x, e.z, .5 * e.size, e.boss ? '#ff3b4e' : g, e.boss ? 1 : .35, .14, e.boss ? 10 : 0);
+    const o = e as any; if (o.nx !== undefined) { e.x += (o.nx - e.x) * Math.min(1, dt * 14); e.z += (o.nz - e.z) * Math.min(1, dt * 14); } if (Math.abs(e.x) > TUNE.gateX + 1.1 || Math.abs(e.z) > TUNE.gateZ + 1.1) continue; const a = zSeen.get(e.id)?.a ?? 9, pop = calm ? 1 : easeBack(a / (e.boss ? .8 : .35)), lift = e.lift > 0 ? Math.sin(Math.min(1, e.lift * 2) * Math.PI / 2) * .9 : 0;
+    drawZombie(p, e, t * (play ? app.speed : 1), { s: Math.max(.05, pop), y: lift, spin: e.bub > 0 ? Math.sin(t * 2 + e.id) * .8 : e.lift > 0 && e.k !== 'flyer' ? t * 5 : 0 }); if (e.under > 0) continue; if (e.bub > 0) R.bubble(e.x, .8 * e.size + lift, e.z, 1.05 * e.size + .1, '#bfe6ff', 1.3); const g = e.k === 'gold' ? '#ffd24a' : TIER_COL[e.tier - 1] || '#ffffff'; R.ring(e.x, e.z, .5 * e.size, e.boss ? '#ff3b4e' : g, e.boss ? 1 : .16, .14, e.boss ? 10 : 0);
     if (e.boss) { if (R.lights.length < 28) R.light(e.x, 2, e.z, 6, g, 2); R.glow(e.x, e.z, 3, '#ff3b4e', .4); } if (e.k === 'gold') R.orb(e.x, .8, e.z, 1, '#ffd24a', .4); if (e.stunT > 0 && !(e.iceT > 0)) for (let i = 0; i < 3; i++) { const q = t * 5 + i * 2.1; R.orb(e.x + Math.cos(q) * .4 * e.size, 1.7 * e.size, e.z + Math.sin(q) * .4 * e.size, .2, '#ffe14a', .9); } if (e.shield > 0) R.orb(e.x, .8 * e.size, e.z, 1.1 * e.size, '#4aa8ff', .3); if (e.vulT > 0) R.ring(e.x, e.z, .75 * e.size, '#ff8a2a', .7, .16, 4);
   }
   for (const d of zDead) {
@@ -166,7 +176,7 @@ function drawWorld(w: World, dt: number) {
   for (const q of fx.rings) { q.t += dt; const k = q.t / q.T; if (k < 1) R.ring(q.x, q.z, q.r * (.2 + .8 * easeOut(k)), q.c, 1.2 * (1 - k), q.w); } fx.rings = fx.rings.filter(q => q.t < q.T);
   for (const q of fx.cols) { q.t += dt; const k = q.t / q.T; if (k < 1) R.beam(q.x, q.z, q.w * (1 - k * .5), q.h * easeOut(k * 2.4), q.c, .9 * (1 - k)); } fx.cols = fx.cols.filter(q => q.t < q.T);
   // gates, portals and each map's own trick
-  for (const Q of w.roads) { const s = Q.at(outIn(Q, 1)); R.light(s.x, 1.5, s.z, 4, '#ff3b4e', 1); if (Q.lines.length > 1) for (const q of [Q.lines[0][Q.lines[0].length - 1], Q.lines[1][0]]) { R.beam(q[0], q[1], 1.1, 4, '#b04dff', .8); R.ring(q[0], q[1], 1.1, '#c77dff', 1, .3, 6); } const e = Q.at(outIn(Q, -1)); R.beam(e.x, e.z, 1.2, 3.4, '#3dffb0', .3); }
+  for (const Q of w.roads) { const s = Q.at(outIn(Q, 1)); R.light(s.x, 1.5, s.z, 4, '#ff3b4e', .4); if (Q.lines.length > 1) for (const q of [Q.lines[0][Q.lines[0].length - 1], Q.lines[1][0]]) { R.beam(q[0], q[1], 1.1, 4, '#b04dff', .8); R.ring(q[0], q[1], 1.1, '#c77dff', 1, .3, 6); } const e = Q.at(outIn(Q, -1));  }
   if (play && w.phase === 'prep') for (const g of w.gates(w.round + 1)) { const Q = w.roads[g], d0 = outIn(Q, 1); for (let i = 0; i < 4; i++) { const k = (t * .5 + i / 4) % 1, q = Q.at(d0 + .6 + k * 6); R.ring(q.x, q.z, .34, '#ff5a72', 1.1 * Math.sin(k * Math.PI), .5); } }
   trick(w, t, dt);
   // what is about to be placed
@@ -177,8 +187,9 @@ function drawWorld(w: World, dt: number) {
     const P = PW[app.aim]; let [x, z] = app.hover, ok = true; if (P.aim === 'road') { let best = 9; for (const Q of w.roads) { const q = Q.near(app.hover[0], app.hover[1]); if (q.q < best) { best = q.q; const s = Q.at(q.d); x = s.x; z = s.z; } } ok = best < 1.7; } else if (P.aim === 'field') ok = w.canPlace(x, z); else { const o = w.towers.find(q => q.p === app.me && Math.hypot(q.x - x, q.z - z) < 1.3); ok = !!o; if (o) { x = o.x; z = o.z; } }
     const c = ok ? '#ffc53d' : '#ff3b4e', r = P.id === 'totem' ? 4.5 : P.id === 'sentry' ? 4 : P.id === 'glue' ? 1.9 : 1.3; R.ring(x, z, r + Math.sin(t * 6) * .06, c, 1.1, .1, 8); R.glow(x, z, r, c, .25); R.beam(x, z, .7, 3, c, .5); if (P.aim === 'tower') for (const o of w.towers) if (o.p === app.me) R.ring(o.x, o.z, 1.5, '#ffc53d', .6, .1, 6);
   }
-  for (let i = 0; i < 30; i++) { const q = (t * .06 + i * .137) % 1; R.orb(Math.sin(i * 12.9) * 19, .3 + q * 4, Math.cos(i * 7.7) * 13 + Math.sin(t + i) * .4, .13, T.glow, .7 * Math.sin(q * 3.14)); }
-  R.shake *= Math.pow(.02, dt); if (R.shake < .004) R.shake = 0; R.render();
+  for (let i = 0; i < 12; i++) { const q = (t * .06 + i * .137) % 1; R.orb(Math.sin(i * 12.9) * 19, .3 + q * 4, Math.cos(i * 7.7) * 13 + Math.sin(t + i) * .4, .13, T.glow, .3 * Math.sin(q * 3.14)); }
+  R.shake *= Math.pow(.02, dt); if (R.shake < .004 || !profile.set.shake) R.shake = 0; if (!calm) for (let i = 0; i < 10; i++) { const a = i * 2.399, r = 4 + (i * 7.3) % 22, x = Math.cos(a + t * .03) * r * 1.1 + Math.sin(t * .4 + i) * .6, z = Math.sin(a + t * .03) * r * .8, y = 1 + (i % 5) * .6 + Math.sin(t * .7 + i * 2) * .5; R.orb(x, y, z, .16, i % 3 ? T.glow : T.lamp, .35 + .35 * Math.sin(t * 1.7 + i * 3)); }
+  R.render();
 }
 /** The moving part of each map's special rule. */
 function trick(w: World, t: number, dt: number) {
@@ -187,14 +198,17 @@ function trick(w: World, t: number, dt: number) {
   if (m.mech === 'magma' && w.vent < 1.2 && w.phase === 'wave') R.glow(0, 0, 18, '#ff3a0a', .15 + .1 * Math.sin(t * 16));
   for (const [x, z, r] of m.discs || []) { const a = -w.turn * Math.PI / 3; for (let i = 0; i < 24; i++) { const q = i * TAU / 24 + a; p.at(x + Math.cos(q) * (r + .2), .1, z + Math.sin(q) * (r + .2), -q); p.box(0, 0, 0, .5, .22, .34, i % 2 ? '#a8743a' : '#8a5a2a'); } if (w.turn > 0) R.ring(x, z, r, m.theme.glow, 1, .06, 12); }
   if (m.mech === 'belts') for (const Q of w.roads) for (let d = 1; d < Q.total - 1; d += 2.4) { const fast = w.belt(d) > 1, q = Q.at(Math.min(Q.total - .5, d + (t * (fast ? 2.2 : .8)) % 2.4)); R.glow(q.x, q.z, .55, fast ? '#3dffb0' : '#ff9a3d', .55); }
-  if (fx.tide < 2.6) { fx.tide += dt; const k = fx.tide / 2.6, z = 18 - Math.sin(k * Math.PI) * 15; for (let i = -28; i <= 28; i++) { const q = z + Math.sin(i * .6 + t * 3) * .5; p.at(i, .2, q, 0); p.box(0, 0, 0, 1.05, .4 * Math.sin(k * Math.PI) + .06, .5, i % 2 ? '#eaf6ff' : '#8fd0ff', .5); R.glow(i, q + 1.6, 2.6, '#2f7fd0', .22); } }
+  if (fx.tide < 2.6) { fx.tide += dt; const k = fx.tide / 2.6, z = 18 - Math.sin(k * Math.PI) * 15; for (let i = -38; i <= 38; i++) { const q = z + Math.sin(i * .6 + t * 3) * .5; p.at(i, .2, q, 0); p.box(0, 0, 0, 1.05, .4 * Math.sin(k * Math.PI) + .06, .5, i % 2 ? '#eaf6ff' : '#8fd0ff', .5); R.glow(i, q + 1.6, 2.6, '#2f7fd0', .22); } }
 }
 const FONT = '"Avenir Next","Segoe UI",system-ui,sans-serif';
 function drawOverlay(w: World, dt: number) {
   const cv = $('ov') as HTMLCanvasElement, c = cv.getContext('2d')!, W = cv.width, H = cv.height, u = W / Math.max(1, cv.clientWidth) * clamp(R.zoom, 1, 1.5); c.clearRect(0, 0, W, H); if (app.scene !== 'game') return; const at = (x: number, y: number, z: number) => { const [a, b] = R.project(x, y, z); return [a * W, b * H]; }; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const e of w.enemies) { const hp = zSeen.get(e.id)?.hp ?? e.hp; if (e.boss || (hp >= e.max * .999 && e.shield <= 0) || e.x < -90 || e.under > 0) continue; const [x, y] = at(e.x, 1.9 * e.size + (e.k === 'flyer' ? 1 : 0), e.z), bw = 26 * u * Math.sqrt(e.size); c.fillStyle = '#0c0d15d0'; c.beginPath(); c.roundRect(x - bw / 2 - u, y - u, bw + 2 * u, 5 * u, 3 * u); c.fill(); c.fillStyle = TIER_COL[e.tier - 1] || '#ffffff'; c.fillRect(x - bw / 2, y, bw * clamp(hp / e.max), 3 * u); if (e.shield > 0) { c.fillStyle = '#6ab8ff'; c.fillRect(x - bw / 2, y - 3 * u, bw * e.shield / e.smax, 2 * u); } }
-  for (const t of w.towers) { const v = feels.get(t.id); if (v && v.drop < FALL) continue; const gt = t.p === app.me && w.gate(t), [x, y] = at(t.x, 0, t.z + 1.1), s = gt ? 'Evolve' : t.ult ? 'Ultimate' : String(t.lvl); c.font = `700 ${11 * u}px ${FONT}`; const bw = c.measureText(s).width + 12 * u, lift = gt && !calm ? Math.abs(Math.sin(clock * 5)) * 4 * u : 0; c.fillStyle = gt ? '#ffc53d' : '#12141fd9'; c.beginPath(); c.roundRect(x - bw / 2, y - 8 * u - lift, bw, 16 * u, 8 * u); c.fill(); c.fillStyle = gt ? '#2a1c00' : '#f2f4fb'; c.fillText(s, x, y + .5 * u - lift); }
+  for (const t of w.towers) { const v = feels.get(t.id); if (v && v.drop < FALL) continue; const gt = t.p === app.me && w.gate(t); if (!gt && t.id !== app.sel && t.id !== app.hoverTower) continue; const [x, y] = at(t.x, 0, t.z + 1.1), s = gt ? 'Evolve' : t.ult ? 'Ultimate' : String(t.lvl); c.font = `700 ${11 * u}px ${FONT}`; const bw = c.measureText(s).width + 12 * u, lift = gt && !calm ? Math.abs(Math.sin(clock * 5)) * 4 * u : 0; c.fillStyle = gt ? '#ffc53d' : '#12141fd9'; c.beginPath(); c.roundRect(x - bw / 2, y - 8 * u - lift, bw, 16 * u, 8 * u); c.fill(); c.fillStyle = gt ? '#2a1c00' : '#f2f4fb'; c.fillText(s, x, y + .5 * u - lift); }
   const hov = app.hover && !app.placing && !app.aim && app.hoverTower ? w.tw(app.hoverTower) : null; if (hov && hov.id !== app.sel) { const n = hov.ult ? 'Ultimate' : towerName(hov.parts[0].k, hov.parts[0].evo), [x, y] = at(hov.x, 3.6 + hov.parts[0].evo.length * .5, hov.z); c.font = `700 ${13 * u}px ${FONT}`; const bw = c.measureText(n).width + 22 * u; c.fillStyle = '#12141fe8'; c.beginPath(); c.roundRect(x - bw / 2, y - 13 * u, bw, 26 * u, 8 * u); c.fill(); c.fillStyle = '#f2f4fb'; c.fillText(n, x, y + u); }
+  // the zombie under the mouse says what it is and how much it has left
+  app.hoverZ = 0; if (app.hover && !app.hoverTower && !app.placing && !app.aim) { const b = cv.getBoundingClientRect(), mx = (lastX - b.left) * W / b.width, my = (lastY - b.top) * H / b.height; let best = 20 * u, pick: Enemy | null = null; for (const e of w.enemies) { if (e.x < -90 || e.under > 0) continue; const [x, y] = at(e.x, .8 * e.size, e.z), d = Math.hypot(x - mx, y - my) / Math.sqrt(e.size); if (d < best) { best = d; pick = e; } }
+    if (pick) { const e: Enemy = pick, n = e.boss || ZOMBIES[e.k].name, h = `${money(Math.max(1, Math.ceil(e.hp + Math.max(0, e.shield))))} health`, [x, y] = at(e.x, 2.5 * e.size + (e.k === 'flyer' ? 1 : 0), e.z); app.hoverZ = e.id; c.font = `700 ${12.5 * u}px ${FONT}`; const a = c.measureText(n).width, q = c.measureText(h).width, bw = a + q + 30 * u, l = clamp(x - bw / 2, 6 * u, W - bw - 6 * u); c.fillStyle = '#12141fe8'; c.beginPath(); c.roundRect(l, y - 13 * u, bw, 26 * u, 8 * u); c.fill(); c.textAlign = 'left'; c.fillStyle = '#f2f4fb'; c.fillText(n, l + 11 * u, y + u); c.fillStyle = TIER_COL[e.tier - 1] || '#ffffff'; c.fillText(h, l + a + 19 * u, y + u); c.textAlign = 'center'; } }
   for (const t of fx.texts) { t.t += dt; const T = t.big ? 1.4 : .85, [x, y] = at(t.x, 1.8 + t.t * 1.5, t.z), k = calm ? 1 : easeBack(t.t / .18); c.globalAlpha = clamp((T - t.t) * 3); c.font = `800 ${(t.big ? 22 : 13) * u * Math.max(.1, k)}px ${FONT}`; c.lineWidth = 4 * u; c.strokeStyle = '#0c0d15'; c.lineJoin = 'round'; c.strokeText(t.s, x, y); c.fillStyle = t.c; c.fillText(t.s, x, y); } c.globalAlpha = 1; fx.texts = fx.texts.filter(t => t.t < (t.big ? 1.4 : .85));
 }
 
@@ -204,7 +218,7 @@ function makePic(key: string) {
   const [kind, a, b] = key.split(':'); let cv: HTMLCanvasElement;
   if (kind === 'm') cv = mapPic(MAPS.find(m => m.id === a)!);
   else {
-    if (!R2) { R2 = new Renderer(document.createElement('canvas'), true); R2.sunC = [.8, .75, .68]; R2.amb = [.3, .3, .4]; R2.sun = norm3([.5, 1, .9]); R2.sat = 1.2; } const q = R2; q.resize(200, 200, 200); q.begin();
+    if (!R2) { R2 = new Renderer(document.createElement('canvas'), true); R2.sunC = [1.15, 1.08, .98]; R2.amb = [.46, .46, .56]; R2.sun = norm3([.5, 1, .9]); R2.sat = 1.2; } const q = R2; q.resize(200, 200, 200); q.begin();
     if (kind === 't') drawTower(q.pen, a, (b || '').split('').map(Number), 0, 0, .45, 1.3, 0); else { const i = +a, boss = kind === 'b'; drawZombie(q.pen, { k: boss ? 'walker' : a, tier: boss ? i + 1 : 2, x: 0, z: 0, yaw: .4, size: 1, hurt: 0, slowT: 0, stunT: 0, shield: 1, smax: 1, boss: boss ? BOSSES[i] : '', fast: boss && i % 2 === 1, id: 1, dotT: 0 }, 1); }
     const [h, w] = extents(q), e = .46, s = .42; q.fov = .4; const need = Math.max((h * Math.cos(e) + w * 1.1 * Math.sin(e)) / 2, w * 1.02) * 1.12, d = need / Math.tan(q.fov / 2); q.tgt = [0, h * .47, 0]; q.eye = [Math.sin(s) * Math.cos(e) * d, h * .47 + Math.sin(e) * d, Math.cos(s) * Math.cos(e) * d]; q.render({ ground: false, shadow: 5 }); cv = q.cv;
   }
@@ -214,16 +228,20 @@ function runPics() { const end = performance.now() + (app.scene === 'game' ? 4 :
 
 // ---- the loop
 function frame(now: number) { requestAnimationFrame(frame); step(Math.min(.1, (now - lastT) / 1000 || 0)); lastT = now; }
-let paintT = 0;
+let paintT = 0, speedT = -4, speedN = 0;
+/** On a slow computer, draw a smaller picture so that the game stays smooth. */
+function watchSpeed(dt: number) { if (profile.set.gfx !== 'auto' || app.low > 1 || document.hidden) { speedT = -2; speedN = 0; return; } if ((speedT += dt) < 0) return; speedN++; if (speedT < 4) return; if (speedN / speedT < 38) { app.low++; layout(); speedT = -2; } else speedT = 0; speedN = 0; }
+const mood = () => { const w = app.world; return app.scene !== 'game' || !w || w.phase === 'over' || w.phase === 'won' ? 0 : w.phase === 'prep' ? 1 : w.enemies.some(e => e.boss) ? 3 : 2; };
 function step(dt: number) {
+  watchSpeed(dt); tickMusic(mood());
   clock += dt; refused += dt; runTimers(dt); runCam(dt); const w = app.world;
   if (app.scene === 'game' && w) {
-    const still = (ui.modal === 'pause' || ui.modal === 'end') && !app.net; if (!guest() && !still) { acc += dt * app.speed; let n = 0; while (acc >= 1 / 60 && n++ < 16) { acc -= 1 / 60; w.tick(1 / 60, 1 / 60 / app.speed); } if (acc > .5) acc = 0; }
+    const still = ['pause', 'end', 'set', 'report'].includes(ui.modal) && !app.net; if (!guest() && !still) { acc += dt * app.speed; let n = 0; while (acc >= 1 / 60 && n++ < 16) { acc -= 1 / 60; w.tick(1 / 60, 1 / 60 / app.speed); } if (acc > .5) acc = 0; }
     const ev = w.ev; w.ev = []; for (const e of ev) onEvent(e); if (app.net && app.net.host) { outbox.push(...ev); netT -= dt; if (netT <= 0) { netT = .08; app.net.send(snapshot(w, outbox.splice(0), app.speed)); } }
-    trackTowers(w, dt); trackZombies(w, dt); drawWorld(w, dt); drawOverlay(w, dt); if ((countT += dt) > 1) { countT = 0; countUp(); }
+    shell(); trackTowers(w, dt); trackZombies(w, dt); drawWorld(w, dt); drawOverlay(w, dt); if ((countT += dt) > 1) { countT = 0; countUp(); }
     const me = w.players[app.me]; roll('n-cash', Math.floor(me.cash), money, 5); roll('n-life', w.lives, money); roll('n-plat', profile.plat, money);
     patch('side', sideHtml()); patch('hud', hudHtml()); patch('dock', dockHtml());
-  } else if (demo) { tickDemo(Math.min(dt, .05)); const a = calm ? 0 : Math.sin(clock * .11) * .34; R.tgt = [0, .4, .6]; R.eye = [Math.sin(a) * 23, 14.5, Math.cos(a) * 23]; drawWorld(demo, dt); drawOverlay(demo, dt); roll('n-plat', profile.plat, money); }
+  } else if (demo) { tickDemo(Math.min(dt, .05)); const a = calm ? 0 : Math.sin(clock * .11) * .34; const sx = app.scene === 'menu' ? -6.5 : 0; R.tgt = [sx, .4, .6]; R.eye = [Math.sin(a) * 25 + sx, 17, Math.cos(a) * 25]; drawWorld(demo, dt); drawOverlay(demo, dt); roll('n-plat', profile.plat, money); }
   if (app.scene !== 'game' && (app.dirty || (paintT += dt) > .5)) { paintT = 0; app.dirty = false; patch('scene', sceneHtml()); } else if (app.scene === 'game') patch('scene', '');
   patch('modals', modalHtml()); if (ui.modal === 'slots') fillReels();
   if (ui.modal === 'gamble' && w) { const t = w.tw(ui.gid); if (t) runWheel(dt, w.gambleOdds(t, ui.step), '+' + ui.step, '-' + Math.max(0, t.lvl - Math.max(1, t.lvl - w.gambleDrop(t.lvl)))); } else if (ui.modal === 'wheel' && w) { runRing(); runWheel(dt, w.wheelOdds(app.me, ui.mult), 'x' + ui.mult, 'Lose'); } else if (wheel.spin) runWheel(dt, wheel.ch, '', '');
@@ -237,7 +255,7 @@ function placeTip() {
 
 // ---- buttons
 function act(a: string) {
-  const i = a.indexOf(':'), c = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1), w = app.world; app.dirty = true; if (!['level', 'gamble', 'spin', 'evo', 'sell', 'start', 'buy', 'perk', 'hero', 'modal', 'close', 'desel', 'sel', 'pause', 'tray', 'tree', 'power', 'ab', '-'].includes(c)) sfx('click');
+  const i = a.indexOf(':'), c = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1), w = app.world; app.dirty = true; if (c === 'restart' && ui.modal === 'pause' && !ui.sure) { ui.sure = true; sfx('click'); return; } ui.sure = false; if (!['level', 'gamble', 'spin', 'evo', 'sell', 'start', 'buy', 'perk', 'hero', 'modal', 'close', 'desel', 'sel', 'pause', 'tray', 'drawer', 'pin', 'undo', 'tree', 'power', 'ab', '-'].includes(c)) sfx('click');
   switch (c) {
     case 'go': if (v === 'coop') { ui.coop = { mode: '', code: '', msg: '' }; if (app.net) { app.net.close(); app.net = null; } } if (app.scene === 'title') travel(() => go(v)); else go(v); break;
     case 'solo': ui.mapFor = 'solo'; go('maps'); break; case 'diff': ui.diff = v; break; case 'gm': ui.mode = v; break;
@@ -248,27 +266,28 @@ function act(a: string) {
     case 'buy': { const P = PW[v]; if (pay(P.price)) { profile.inv[v] = have(v) + 1; keep(); bought(P.name); } else broke(); break; }
     case 'perk': { const P = PERKS.find(q => q.id === v)!; if (perkLv(v) < P.max) { if (pay(perkPrice(P, perkLv(v)))) { profile.perks[v] = perkLv(v) + 1; keep(); bought(P.name); } else broke(); } break; }
     case 'hero': if (!profile.heroes.includes(v)) { if (pay(HERO_PRICE[v])) { profile.heroes.push(v); keep(); bought(TD[v].name); } else broke(); } break;
-    case 'pick': app.placing = app.placing === v ? '' : v; app.aim = ''; select(0); sfx('pick'); if (app.placing && w && w.players[app.me].cash < w.cost(v, app.me)) { app.placing = ''; refuse('Not enough money'); } break;
-    case 'sel': select(+v); break; case 'desel': select(0); break;
+    case 'pick': app.placing = app.placing === v ? '' : v; app.aim = ''; select(0); sfx('pick'); if (app.placing && w && w.players[app.me].cash < w.cost(v, app.me)) { app.placing = ''; refuse('Not enough money'); } if (app.placing) ui.drawer = false; break;
+    case 'sel': select(+v); break; case 'desel': select(0); ui.drawer = false; break; case 'drawer': if (drawer()) { ui.drawer = false; select(0); sfx('close'); } else { ui.drawer = true; sfx('open'); } break; case 'pin': profile.pinned = v !== '0'; ui.drawer = false; if (!profile.pinned) select(0); keep(); sfx(profile.pinned ? 'open' : 'close'); shell(); layout(); break;
     case 'level': issue({ t: 'level', id: app.sel, n: +v || 1 }); break; case 'evo': issue({ t: 'evo', id: app.sel, n: +v }); break; case 'mode': issue({ t: 'mode', id: app.sel, m: +v }); break;
     case 'gamble': { const t = w && w.tw(app.sel); if (t && t.p === app.me && !t.ult && !w!.hero(t) && t.lvl < TUNE.maxLevel) { if (w!.gate(t)) { refuse('Pick an evolution first'); break; } ui.gid = t.id; ui.step = 1; openBox('gamble'); } break; }
     case 'step': ui.step = +v; ui.gres = null; break; case 'spin': issue({ t: 'gamble', id: ui.gid, n: ui.step }); break;
-    case 'sell': { const t = w && w.tw(app.sel); if (t && t.p === app.me) { const [x, y] = pageAt(t.x, 1.2, t.z); if (issue({ t: 'sell', id: t.id })) { coins(x, y, 8); sfx('sell'); select(0); } } break; }
+    case 'sell': case 'undo': { const t = w && (c === 'sell' ? w.tw(app.sel) : w.towers.filter(q => q.p === app.me && w.fresh(q)).pop()); if (t && t.p === app.me) { const [x, y] = pageAt(t.x, 1.2, t.z), name = towerName(t.parts[0].k, t.parts[0].evo); if (issue({ t: 'sell', id: t.id })) { coins(x, y, 8); sfx('sell'); if (app.sel === t.id || c === 'sell') select(0); if (c === 'undo') toast(`${name} taken back.`, '', icon('undo')); } } else if (c === 'undo') refuse('Nothing to take back'); break; }
     case 'fuse': { const q = +v; ui.fuse = ui.fuse.includes(q) ? ui.fuse.filter(o => o !== q) : ui.fuse.length < 3 ? [...ui.fuse, q] : ui.fuse; break; } case 'ult': if (issue({ t: 'ult', ids: ui.fuse })) { ui.fuse = []; select(0); } break;
     case 'ab': issue({ t: 'ability', id: +v.split(':')[0], n: +v.split(':')[1] }); break; case 'power': usePower(v); break; case 'tray': ui.tray = !ui.tray; sfx(ui.tray ? 'open' : 'close'); break;
     case 'start': if (w && w.phase === 'prep') { sfx('pick'); issue({ t: 'start' }); } else { sfx('click'); issue({ t: 'speed' }); } break; case 'speed': issue({ t: 'speed' }); break; case 'auto': issue({ t: 'auto' }); break; case 'send': if (issue({ t: 'send', n: 100 })) sfx('coin'); break; case 'swap': app.me = 1 - app.me; select(0); app.placing = ''; break;
-    case 'modal': if (v === 'bets' && w && w.phase !== 'prep') { refuse('Bets close when the round starts'); break; } if (ui.modal === v) shutBox(); else openBox(v); break; case 'close': shutBox(); break; case 'pause': openBox('pause'); break;
+    case 'modal': if (v === 'bets' && w && w.phase !== 'prep') { refuse('Bets close when the round starts'); break; } if (ui.modal === v) shutBox(); else { const was = ui.modal; openBox(v); ui.from = was === 'pause' || was === 'end' ? was : ''; } break; case 'close': shutBox(); break; case 'pause': openBox('pause'); break;
     case 'slot': issue({ t: 'slot' }); break; case 'stake': ui.stake = +v; ui.mres = null; break; case 'mult': ui.mult = +v; ui.mres = null; break; case 'mwheel': issue({ t: 'wheel', stake: Math.floor(w!.players[app.me].cash * ui.stake / 100), mult: ui.mult }); break;
     case 'bt': ui.betType = +v; break; case 'bp': ui.betPart = +v; break; case 'bet': if (issue({ t: 'bet', b: ui.betType, stake: Math.floor(w!.betCap() * ui.betPart) })) { sfx('buy'); toast(`Bet placed on ${BET_NAMES[ui.betType]}.`, 'good', icon('bet')); ui.modal = ''; } break; case 'unbet': issue({ t: 'bet', b: 0, stake: 0 }); break; case 'rep': ui.repeat = !ui.repeat; break;
-    case 'mute': muted = !muted; localStorage.setItem('gtd-mute', muted ? '1' : '0'); break;
+    case 'mute': muted = !muted; try { localStorage.setItem('gtd-mute', muted ? '1' : '0'); } catch { /* blocked */ } volume(); break; case 'gfx': profile.set.gfx = v; app.low = 0; speedT = -2; speedN = 0; keep(); layout(); break; case 'shake': profile.set.shake = v === 'on'; keep(); break; case 'full': try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); p.catch(() => refuse('Full screen is not allowed here')); } catch { refuse('Full screen is not allowed here'); } break;
     case 'free': issue({ t: 'free' }); ui.modal = ''; break; case 'restart': if (w) { const o = w.opt, n = w.players.length, m = w.map.id; travel(() => startGame(m, n, { ...o, perks: myGame().perks })); } break; case 'quit': travel(quit); break;
+    case 'retry': if (ui.again) { const o = JSON.parse(ui.again), got = ui.earned; travel(() => { startGame(o.map, o.players.length, {}, 1, World.load(o)); ui.earned = got; later(.9, () => banner(`Round ${o.round + 1} again`, o.tries ? `${o.tries} ${o.tries > 1 ? 'tries' : 'try'} left` : 'This is your last try')); }); } break;
     case 'cc': coopAct(v); break;
   }
 }
-function shutBox() { if (ui.modal === 'end') return; if (ui.modal) sfx('close'); ui.modal = ''; }
+function shutBox() { if (ui.modal === 'end') return; if (ui.modal) sfx('close'); ui.modal = ui.modal === 'pause' ? '' : ui.from; ui.from = ''; }
 function bought(name: string) { sfx('buy'); toast(`${name} is yours.`, 'good', icon('check')); for (const e of Array.from(document.querySelectorAll('.bal'))) bump(e, 1.12); if (lastBtn) bump(lastBtn.closest('.item'), 1.03); }
 function broke() { sfx('bad'); nope(); toast('Not enough platinum. You earn it for every round you clear.', 'bad'); }
-function usePower(id: string) { const P = PW[id], w = app.world; if (!w || !have(id)) return; if ((w.used[app.me][id] || 0) >= TUNE.powerLimit) { refuse(`Only ${TUNE.powerLimit} of each per game`); return; } if (P.wave && w.phase !== 'wave') { refuse('Wait for a round to start'); return; } app.placing = ''; select(0); if (P.aim) { app.aim = app.aim === id ? '' : id; sfx('pick'); } else issue({ t: 'power', k: id, x: 0, z: 0 }); }
+function usePower(id: string) { const P = PW[id], w = app.world; if (!w || !have(id)) return; if ((w.used[app.me][id] || 0) >= TUNE.powerLimit) { refuse(`Only ${TUNE.powerLimit} of each per game`); return; } if (P.wave && w.phase !== 'wave') { refuse('Wait for a round to start'); return; } app.placing = ''; select(0); if (P.aim) { app.aim = app.aim === id ? '' : id; sfx('pick'); } else issue({ t: 'power', k: id, x: 0, z: 0 }); ui.drawer = false; }
 async function coopAct(v: string) {
   const c = ui.coop, show = () => { app.dirty = true; }, val = () => ($('c2') as HTMLTextAreaElement).value;
   try {
@@ -300,16 +319,17 @@ function listen() {
   cv.addEventListener('pointerdown', e => {
     if (app.scene !== 'game' || !app.world) return; const w = app.world, [x, z] = pos(e); lastX = e.clientX; lastY = e.clientY; cam.t = 9; if (e.button === 2) { if (app.placing || app.aim) { app.placing = app.aim = ''; sfx('close'); } else pan = true; return; } if (e.button === 1) { pan = true; return; }
     if (app.aim) { const k = app.aim, before = w.used[app.me][k] || 0; issue({ t: 'power', k, x, z }); if (guest() || (w.used[app.me][k] || 0) > before) app.aim = ''; return; } if (app.placing) { place(e); return; }
-    const it = w.items.find(q => (q.kind === 'pumpkin' || q.n < 4) && Math.hypot(q.x - x, q.z - z) < 1), t = towerAt(w, x, z); if (it && !t) { issue({ t: 'click', id2: it.id }); return; } select(t ? t.id : 0); if (!t) { pan = true; ui.tray = false; }
+    const it = w.items.find(q => (q.kind === 'pumpkin' || q.n < 4) && Math.hypot(q.x - x, q.z - z) < 1), t = towerAt(w, x, z); if (it && !t) { issue({ t: 'click', id2: it.id }); return; } select(t ? t.id : 0); if (!t) { pan = true; ui.tray = false; ui.drawer = false; }
   });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('wheel', e => { if (app.scene !== 'game' || ui.modal) return; e.preventDefault(); cam.t = 9; const g = pos(e), z = clamp(cam.z * Math.exp(-e.deltaY * .0016), 1, 2.6), k = cam.z / z; cam.x = g[0] + (cam.x - g[0]) * k; cam.y = g[1] + (cam.y - g[1]) * k; cam.z = z; if (z < 1.01) cam.x = cam.y = 0; }, { passive: false });
   document.addEventListener('pointerover', e => { const t = (e.target as HTMLElement).closest?.('[data-tip]') as HTMLElement | null; if (t !== tipEl) { if (t && !tipEl) tipAt = clock + .14; tipEl = t; } });
+  document.addEventListener('input', e => { const el = e.target as HTMLInputElement, k = el.dataset && el.dataset.set as 'sound' | 'music'; if (!k) return; profile.set[k] = +el.value / 100; if (muted && +el.value) { muted = false; try { localStorage.setItem('gtd-mute', '0'); } catch { /* blocked */ } } keep(); volume(); app.dirty = true; if (k === 'sound') sfx('pick'); });
   document.addEventListener('keydown', e => {
     const b = document.activeElement as HTMLElement | null; if (b && b.tagName === 'TEXTAREA') return; if ((e.key === 'Enter' || e.key === ' ') && b && b.dataset && b.dataset.a) { e.preventDefault(); const r = b.getBoundingClientRect(); press(b, r.left + r.width / 2, r.top + r.height / 2); act(b.dataset.a); return; }
-    if (app.scene === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return act('go:menu'); } if (app.scene !== 'game') { if (e.key === 'Escape' && app.scene !== 'title') { sfx('close'); go('menu'); } return; }
+    if (app.scene === 'title' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return act('go:menu'); } if (app.scene !== 'game') { if (e.key === 'Escape' && ui.modal) shutBox(); else if (e.key === 'Escape' && app.scene !== 'title') { sfx('close'); go('menu'); } return; }
     const hit = (a: string, fallback = a) => { const q = document.querySelector(`[data-a="${fallback}"]`) as HTMLElement | null; if (q) { const r = q.getBoundingClientRect(); press(q, r.left + r.width / 2, r.top + r.height / 2); } act(a); };
-    if (e.key === ' ') { e.preventDefault(); if (ui.modal === 'gamble') hit('spin'); else if (ui.modal === 'wheel') hit('mwheel'); else if (ui.modal === 'slots') hit('slot'); else if (!ui.modal) hit('start'); } else if (e.key === 'u' && app.sel) hit('level:1'); else if (e.key === 'g') { if (ui.modal === 'gamble') hit('spin'); else if (app.sel && !ui.modal) hit('gamble'); } else if (e.key === 'Tab' && app.local) { e.preventDefault(); hit('swap'); } else if (e.key === 'Escape') { if (app.placing || app.aim) { app.placing = app.aim = ''; sfx('close'); } else if (ui.modal) shutBox(); else if (ui.tray) ui.tray = false; else if (app.sel) select(0); else openBox('pause'); }
+    if (e.key === ' ') { e.preventDefault(); if (ui.modal === 'gamble') hit('spin'); else if (ui.modal === 'wheel') hit('mwheel'); else if (ui.modal === 'slots') hit('slot'); else if (!ui.modal) hit('start'); } else if (e.key === 'u' && app.sel) hit('level:1'); else if (e.key === 'g') { if (ui.modal === 'gamble') hit('spin'); else if (app.sel && !ui.modal) hit('gamble'); } else if (e.key === 'Tab' && app.local) { e.preventDefault(); hit('swap'); } else if (e.key === 'Escape') { if (app.placing || app.aim) { app.placing = app.aim = ''; sfx('close'); } else if (ui.modal) shutBox(); else if (ui.tray) ui.tray = false; else if (app.sel) select(0); else if (drawer()) { ui.drawer = false; sfx('close'); } else openBox('pause'); } else if (e.metaKey || e.ctrlKey || e.altKey) return; else if (e.key.toLowerCase() === 'z' && !ui.modal) act('undo'); else if (e.key.toLowerCase() === 'm') act('mute'); else if ((e.key === 'Backspace' || e.key === 'Delete') && app.sel && !ui.modal) hit('sell'); else if ((e.key === '1' || e.key === '2') && app.sel && !ui.modal) hit('evo:' + (+e.key - 1)); else if (e.key.toLowerCase() === 'f' && !ui.modal && !e.metaKey && !e.ctrlKey) { if (profile.pinned) act('pin:0'); else act('drawer'); }
   });
 }
 let lastX = 0, lastY = 0;

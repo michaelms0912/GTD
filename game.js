@@ -1,15 +1,20 @@
 "use strict";
 // PROTOTYPE - NOT FOR PRODUCTION. Every tuning number lives here.
 const TUNE = {
+    sharp: 1280, // the battle is drawn at least this many pixels tall, then shrunk to fit
+    towerPrice: 1.35, // multiplies what every tower and hero costs, and so its levels and evolutions
     startCash: 650, roadCash: 200, rounds: 100, bossEvery: 10, maxLevel: 35,
     mapX: 25, mapZ: 18, // half the width and depth of a map
+    gateX: 22.1, gateZ: 16.1, // where zombies come out, and where they get to
+    viewX: 24.6, viewZ: 17.2, viewFov: 0.4, // what the camera keeps on screen
+    viewTilt: [2.15, 1.95, 1.75, 1.55, 1.35], // how steeply it may look down. It picks whichever makes the map biggest
     mapScale: 0.9, // map units for each unit drawn in maps.ts
     hpBase: 17, hpGrowth: 1.052, hpEarly: 0.09, freeGrowth: 1.06, bossTank: 31, bossFast: 12, zombieSpeed: 1.2,
     bountyTier: 0.9, clearBase: 80, clearStep: 20,
     levelDmg: 0.11, levelCost: 0.16, levelGrowth: 1.075,
     evoCost: [3, 8, 20], evoDmg: [1, 1.8, 3.4, 6.5], mintPay: 14,
     leakTier: 0.45, // how much more each tier of zombie costs when it gets through
-    sell: 0.7, ultCost: 25000, ultPower: 3, pushMax: 16,
+    sell: 0.7, tries: 3, tryLives: 0.25, ultCost: 25000, ultPower: 3, pushMax: 16,
     shotSpeed: 9,
     gambleCost: 0.15, gambleTop: 0.8, gambleDrop: 0.017, gambleMin: 0.2, gambleTime: 3,
     gambleSteps: [1, 2, 3, 5], gambleOdds: [1, 0.66, 0.47, 0.28], gambleMult: [1, 1.6, 2.2, 3],
@@ -26,7 +31,8 @@ const TRAITS = ['splash', 'dot', 'slow', 'stun', 'chain', 'multi', 'crit', 'gold
     'ramp', 'chg', 'dbl', 'load', 'wild', // how it fires
     'tor', 'surge', 'roll', 'met', 'cloud', 'wall', 'nova', 'grab', 'orb', 'spin', // extra attacks
     'sent', 'dron', 'air', 'rise', 'bone', // helpers it makes
-    'adm', 'asp', 'arg', 'adet', 'aluck', 'acost', 'cash', 'int', 'life', 'ab']; // support
+    'adm', 'asp', 'arg', 'adet', 'aluck', 'acost', 'cash', 'int', 'life', 'ab', // support
+    'feed', 'luck', 'bub', 'pull', 'kn', 'charm', 'cars', 'teach']; // one tower's own trick
 const ZERO = Object.fromEntries(TRAITS.map(k => [k, 0]));
 const SHORT = { s: 'splash', b: 'dot', w: 'slow', t: 'stun', c: 'chain', m: 'multi', x: 'crit', o: 'gold', p: 'push', v: 'det' };
 const words = (s) => s.trim().split(/\s+/).filter(Boolean);
@@ -47,7 +53,7 @@ function evos(src) {
         return { name, mods: out, atk, c: L[0], look: L.slice(1).map(numbered), desc };
     });
 }
-const T = (id, name, color, cost, atk, text, base, tree) => { const [blurb, how, good, weak] = text.trim().split('\n').map(s => s.trim()); return { id, name, color, cost, atk, blurb, how, good, weak, base, tree: evos(tree) }; };
+const T = (id, name, color, cost, atk, text, base, tree) => { const [blurb, how, good, weak] = text.trim().split('\n').map(s => s.trim()); cost = Math.round(cost * TUNE.towerPrice / 10) * 10; return { id, name, color, cost, atk, blurb, how, good, weak, base, tree: evos(tree) }; };
 const TOWERS = [
     T('fire', 'Fire', '#ff7a2a', 200, 'bolt', `
     Throws fireballs that burst and set zombies alight.
@@ -163,6 +169,44 @@ Jungle Wall|wall5|#1fa050 tree pillars|A hedge grows across the road and blocks 
 Poison Ivy|b1.5 spread3|#a0ff3c vines shrooms|Scratches poison zombies, and the poison jumps to 3 more when they die.
 Carnivore|grab2 jack.1 d1.6|#ff2f5a heads2 horns|Grabs 3 zombies at a time, and spits out a jackpot one kill in ten.
 Mother Nature|life1 asp.15 d1.6|#8dff8a tree halo|Gives back 1 life every round, and nearby towers attack 15% faster.`),
+    T('mimic', 'Mimic', '#e0913f', 310, 'bite', `
+    A hungry treasure chest that eats zombies.
+    It bites whatever walks past. Every zombie it finishes off sharpens its teeth for good, until it bites three times as hard.
+    Tight bends and long games
+    Very short reach`, { dmg: 34, rate: .8, range: 2.8, feed: .004 }, `
+Treasure Chest|o.4 feed.002|#ffd24a coins3|Zombies it eats pay 40% more, and each one sharpens its teeth half again as much.
+Gnasher|m1 d1.25|#ff5a6a spikes|Grows a second row of jaws, so it bites two zombies at once.
+Jewel Box|x.2 jack.05|#7fe3ff shards3 crown|1 bite in 5 hits far harder, and now and then a zombie drops a jackpot.
+Toy Box|dron2|#ff8ad8 minis2 flags|Two wind-up toys fly out and chase zombies far from the chest.
+Great Maw|exec.14 d1.3|#ff3d4e horns|Swallows any zombie whole once its health drops below 14%.
+Long Tongue|g1.5 m1|#ff7ab0 tents2|A sticky tongue reaches half again as far and catches one more zombie.
+Dragon Hoard|d1.6 o.4 feed.003|#ffb02e wings coins4|Sleeps on a pile of gold. Its kills pay even more and sharpen it much faster.
+Royal Vault|cash2 int.02|#ffe27a pillars coins4|Pays you every round, plus 2% interest on the money you have saved.
+Toy Army|dron2 d1.3|#5ad8ff minis4|Two more toys join in, and all four of them hit harder.
+Jack-in-the-Box|s.9 t.25 fear.2|#c77dff dice2 hands|Springs open with a bang that hits a whole group. Some are stunned and some run away.
+World Eater|exec.1 feed.004 big.6|#a03dff hole horns|Swallows zombies below 24% health, sharpens twice as fast and bites chunks out of bosses.
+Vampire Chest|b.8 life1|#ff2a4a bwings skulls|Its bites keep bleeding for 3 seconds, and 1 life comes back every round.
+Hydra|m3 d1.2|#5adc6a heads3|Grows three more heads, so it bites six zombies at once.
+Frog King|rewind.35 g1.15|#8de04a eyes2 crown|Its tongue reaches farther, and 1 time in 3 it flings a zombie back up the road.`),
+    T('bubble', 'Bubble', '#8ad4ff', 320, 'bolt', `
+    Traps zombies in bubbles, then pops them.
+    A zombie in a bubble floats for a moment and cannot walk. When the bubble pops, it hurts everything close by. Giants and bosses are too heavy to lift.
+    Fast zombies
+    Giants and bosses`, { dmg: 16, rate: .5, range: 4.6, splash: .7, bub: 1.4 }, `
+Soap Works|m1|#ffb0e0 orbs4|Blows two bubbles at a time, each at a different zombie.
+Pressure Pop|s.4 d1.6|#ff8a5a shards3|Thicker bubbles that burst with a much bigger bang.
+Bubble Bath|pool1.5 w.3|#7fe8ff waves|Every bubble leaves suds on the road that hurt and slow whatever wades through.
+Deep Breath|bub.8 g1.15|#b0a0ff shell|Bubbles fly farther and last for 2.2 seconds, long enough to lift even giants.
+Acid Suds|b.7 strip1|#9dff3c tanks|The soap eats through armor and shields, and keeps burning for 3 seconds.
+Chain Pop|frag3|#ffe14a orbs5|Every bubble that lands throws 3 small bubbles at zombies nearby.
+Plughole|surge1 w.2|#3f8cff funnel waves|Every 5 seconds somebody pulls the plug, and a wave washes zombies back up the road.
+Slippery Slope|p.8 w.2|#d8f4ff snow crystals|The road gets so soapy that zombies slide backward with every hit.
+Sky Lift|bub1 rewind.25|#e0d0ff fwings halo|Bubbles last 3.2 seconds, and 1 in 4 drifts back and drops its zombie farther up the road.
+Fishbowl|mark.35 bub.4|#5affea bigeye|Zombies hit by a bubble take 35% more damage from every tower for 3 seconds.
+Toxic Foam|spread2 b.6|#7aff5a cloud|Zombies that die burning pass the burn on to 2 more.
+Soap Bomb|boom1 s.3|#ff6a4a stacks|Bigger bubbles, and zombies that die explode in a spray of suds.
+Carbonated|frag4 r1.25|#ff9ad8 coils3|Shaken up. Every bubble bursts into 7 small ones, and it blows them faster.
+Popstar|nova1 t.25 d1.3|#ffd24a crown gyro|Every 6 seconds it pops everything in range at once, and 1 hit in 4 stuns.`),
     T('earth', 'Earth', '#d6a25a', 330, 'lob', `
     Throws boulders that crush whatever is under them.
     Slow to throw, but each boulder hits everything where it lands and can stun. Boulders cannot hit flyers.
@@ -182,6 +226,25 @@ Rockslide|roll2|#9aa0b0 rocks6 spires|Four boulders roll up the road at a time i
 Molten Core|b.8 boom1|#ff6a1f flames horns|Red-hot boulders that burn, and zombies they kill explode.
 Trebuchet|met2|#d0a060 cannon pillars|Also drops 2 boulders out of the sky on zombies nearby.
 Mountain King|chg5 t.3|#ffd24a crown hands|Every fifth boulder is the size of a house and hits 5 times as hard. Nearly half of all hits stun.`),
+    T('bandit', 'Bandit', '#ff5a8a', 350, 'reel', `
+    A slot machine that spins for its damage.
+    Every attack spins three reels. Two alike hit twice as hard. Three alike win a prize: cherries explode, bells stun, bars pay money, stars throw lightning and sevens hit everything.
+    Players who feel lucky
+    Losing streaks`, { dmg: 24, rate: .55, range: 5, luck: .06 }, `
+Golden Arm|luck.06 o.25|#ffd24a coins3 lamps|Three alike come up far more often, and its kills pay 25% more.
+Double Barrel|m1 r1.1|#ff7a4a barrels2|Two barrels under the reels shoot two zombies with every spin.
+Lucky Streak|luck.1 x.1|#ffe98a crown sun|Nearly 1 spin in 4 wins a prize, and 1 hit in 10 does far more damage.
+Paycheck|cash1 jack.05|#7dffb0 coins4 pillars|Pays out every round, and now and then a zombie drops a jackpot.
+Cherry Bomber|s.9|#ff3d4e orbs3|Shoots cherries that blow up and hit everything close by.
+Lightning Reels|hop2 t.1|#ffe14a bolts coils2|Shots jump to 2 more zombies, and 1 in 10 stuns.
+Mega Jackpot|luck.12 jack.08 d1.3|#ffb52e sun crown|More than 1 spin in 3 wins a prize, and zombies drop jackpots more often.
+Rigged Reels|chg6 x.2|#b04dff dice3 gears2|Every fifth spin is fixed and hits six times as hard.
+Loyalty Card|aluck.06 cash2|#4affb0 halo coins5|Gambles on towers nearby win 6% more often, and it pays out much more every round.
+Cold Cash|o.5 ice.12 d1.4|#9fe8ff hands crystals|Its kills pay half again as much, and 1 hit in 8 freezes a zombie solid.
+Fruit Salad|frag3 s.3|#8de04a shrooms orbs4|Every cherry splits into 3 more pieces of fruit that explode too.
+Hot Streak|pool1.5 b.5|#ff6a1f flames|The machine overheats. Its shots burn zombies and leave fire on the road.
+Storm Reels|cloud1 hop2 t.1|#6ab8ff cloud bolts|A storm cloud hunts zombies on its own, and shots jump to 4 zombies.
+Triple Reels|m2 r1.3|#ff4fd8 spires barrels3|Two more barrels and a faster lever. It shoots four zombies with every spin.`),
     T('hawk', 'Hawk', '#d98c5f', 380, 'snipe', `
     A sniper that can hit any zombie on the whole map.
     It never misses and never runs out of range, so it can stand anywhere. Set its target to Strong for bosses.
@@ -201,6 +264,25 @@ Bouncing Lead|hop3 x.2|#5affc8 orbs6 gyro|Each bullet bounces through 6 zombies 
 Gatling Rifle|r1.4 ramp.8|#ff8a3a barrels4 gears2|Swaps the rifle for a gatling gun. It fires far faster, and faster still the longer it shoots.
 Air Support|air1|#6aa8ff prop dish|Calls in a plane that circles and shoots from above while the rifle keeps firing.
 Falconer|dron2|#ffd24a minis2 fwings|Two trained falcons fly out and hunt zombies anywhere on the map.`),
+    T('magnet', 'Magnet', '#ff5a4a', 390, 'pull', `
+    Drags zombies back the way they came.
+    Every pulse hurts all zombies in reach. The ones that already got past are pulled back toward the tower. It rips armor off too.
+    Keeping zombies near your other towers
+    Bosses, which it cannot move`, { dmg: 14, rate: .4, range: 4.4, pull: 1.6, strip: 1 }, `
+Strong Pull|pull1 w.25|#ff8a6a gyro|Pulls zombies back much farther, and slows every one it touches.
+Electromagnet|t.25 d1.5|#ffe14a coils2|Runs on lightning. It hits half again as hard, and 1 zombie in 4 is stunned.
+Gravity Well|grab1 g1.15|#a06bff hole|Reaches farther, and picks a zombie up into the air every 3 seconds.
+Repulsor|p.6 r1.3|#5ad8ff shield|Pulses faster, and shoves zombies back even before they get past.
+Tesla Magnet|cloud1 d1.3|#8ab8ff bolts|Builds up a storm cloud that hunts zombies and zaps them.
+Scrap Magnet|orb3|#b8bcc8 gears3|Three heavy gears fly around it and hit any zombie that comes close.
+Black Hole Engine|grab2 big.5 d1.5|#6a1fff orbs4 hole|Lifts three zombies at a time, and hurts bosses and giants half again as much.
+Time Anchor|rewind.25 w.25|#5affd8 gears3 gyro|1 zombie in 4 gets yanked far back up the road, and all of them slow down more.
+Slingshot|p1 d1.8|#ff9a3d cannon|Every pulse flings zombies backward and hits almost twice as hard.
+Force Field|wall2 adm.15|#4ac8ff shield pillars|Raises a barrier across the road, and towers nearby hit 15% harder.
+Thunder Magnet|met2 cloud1|#fff06a cloud bolts|A second cloud joins in, and lightning strikes 2 zombies every 4 seconds.
+Polar Flip|nova1 t.15|#ff4fd8 sun coils4|Every 6 seconds the poles flip, and a blast hits everything in reach.
+Saw Storm|orb3 d1.4|#ff6a7a blades4|Six saw blades fly around it and cut up anything close.
+Junk Golem|roll2 d1.4|#c8a06a rocks5 hands|Squeezes scrap into 2 huge balls and rolls them up the road.`),
     T('storm', 'Storm', '#ffe14a', 400, 'chain', `
     Lightning that jumps from one zombie to the next.
     A bolt hits one zombie, then leaps to 3 more close by. It cannot miss.
@@ -277,6 +359,25 @@ Meltdown|exec.12 big1|#f0ff5a sun stacks|Dissolves zombies under 12% health, and
 Toxic Volcano|met2 nova1|#a0ff2a rocks3 flames|Erupts with poison: 2 blobs fall from the sky, and a burst hits all around.
 Bog Monster|grab2 d1.2|#3a9a4a hands horns shrooms|Three muddy hands at a time, so a whole group gets stuck in front of your other towers.
 Sinkhole|@hole s.4|#6a8a3a tents4 hole|Goo opens sinkholes that swallow everything on top of them.`),
+    T('knight', 'Knight', '#b8c8e6', 480, 'none', `
+    Sends knights to hold zombies on the road.
+    Two knights stand on the road by the tower. Each one holds a zombie still and hits it. After 7 seconds of holding, a knight has to rest for a moment.
+    Giving your other towers time
+    Giants and flyers, which nobody can hold`, { dmg: 18, rate: .9, range: 3.6, kn: 2 }, `
+Shield Wall|kn1|#8fb0ff shield|A third knight joins, so three zombies can be held at once.
+Champions|d1.6 x.1|#ffd24a crown|Stronger knights, and 1 hit in 10 does far more damage.
+Phalanx|kn1 p.6|#6ad0ff flags|A fourth knight, and long spears that push zombies back with every hit.
+Paladins|adm.1 life1|#fff0b0 halo|Towers nearby hit 10% harder, and 1 life comes back every round.
+Dragon Riders|dron1|#ff6a4a wings|One knight trains a dragon that hunts zombies from the air.
+Berserkers|r1.5 x.25|#ff4d5e swords2|Throw their shields away. They hit half again as fast, and land big hits often.
+Iron Legion|kn2|#c8ccd8 flags spires|Two more knights, so six of them stand on the road together.
+Castle|wall2 kn1|#a8a0b8 arch pillars|A fifth knight, and a stone wall that blocks the road every few seconds.
+Holy Order|exec.12 big.4 d1.3|#fff6c8 sun fwings|Finishes off zombies below 12% health, and hits bosses and giants 40% harder.
+Round Table|adm.2 arg.1|#e0b060 throne|Towers nearby hit 30% harder in all, and reach 10% farther.
+Dragon Lord|dron1 b.5 d1.4|#ff3d2a heads2|A second dragon, and every hit burns for 3 seconds.
+Griffin Knights|air1|#9fe0ff fwings|A griffin circles the tower and shoots at zombies from above.
+Black Knights|d1.6 t.2|#ff2a4a horns cape|Huge axes hit far harder, and 1 blow in 5 stuns.
+Sword Dancers|orb4 r1.2|#ff8ad8 blades4|Four swords spin around the tower, and the knights swing even faster.`),
     T('forge', 'Forge', '#ff9a4d', 520, 'none', `
     Builds sentry guns that shoot for themselves.
     The forge itself does not attack. Its two sentries stand beside it and shoot anything that comes close. Levels make the sentries stronger.
@@ -296,6 +397,25 @@ Steel Legion|dron2 r1.2|#4a9aff flags barrels4|Five mechs on patrol, and every o
 Repair Bay|asp.2 life1 d1.3|#6affb0 gears3 lamps|Nearby towers attack 20% faster, and 1 life comes back every round.
 Colossus|d1.5 big1.5|#ff2a4a hands cannon|A giant mech that crushes bosses for 150% more damage.
 Self-Destruct|nova1 ab9|#ff7a1f skulls stacks|A blast hits everything in range every 6 seconds. Ability: Quake stuns every zombie on the map.`),
+    T('puppet', 'Puppet', '#c77dff', 540, 'charm', `
+    Turns weak zombies against the others.
+    A hit that beats a zombie, or nearly beats it, puts strings on it. The puppet walks back up the road and fights for you until its strings wear out.
+    Crowds of small zombies
+    Giants and bosses`, { dmg: 26, rate: .5, range: 4.8, charm: 2 }, `
+Big Strings|charm1.5 g1.1|#e0a6ff hands|Thicker strings work on much healthier zombies, and the puppets last longer.
+Razor Strings|d1.5 m1|#ff5a8a chains|Sharp wires cut two zombies at a time and hit half again as hard.
+Puppet Master|charm2 d1.15|#b04dff crown hands|Strings work on tough zombies too, and its puppets hit harder.
+Ringleader|m1|#ffb02e flags|Throws strings at two zombies at once, so you get twice the puppets.
+Bleeding Strings|b.7 spread1|#ff2a4a spikes|Cuts keep hurting for 3 seconds, and spread to 1 more when a zombie dies.
+Stage Fright|fear.35|#7a5aff eyes3|1 zombie in 3 gets scared and runs back the other way.
+Grand Theater|charm3 d1.4|#ffd24a throne arch|The biggest show in town. Nearly any zombie can be turned into a puppet.
+Possession|mark.25 rise.3 bone1|#6fe3b4 skulls|Zombies that die nearby may rise as skeletons, and its hits add 25% damage for 3 seconds.
+Three-Ring Circus|m2 r1.2|#ff8a4a dice2 flags|Four strings at a time, and it throws them faster.
+Marionette Army|dron2|#8ad8ff minis3|Two flying dolls cut loose and hunt zombies by themselves.
+Cut Strings|exec.15 d1.3|#ff3d6e blades3|Any zombie below 15% health drops on the spot.
+Cat's Cradle|w.4 t.2|#9affd8 chains gyro|A web of string slows zombies by 40%, and 1 hit in 5 stuns.
+Phantom Show|fear.2 d1.5|#4a1f8a bwings horns|More than half the zombies run away, and every hit is half again as hard.
+Voodoo Doll|hop2 b.5|#8dff3c skulls|Needles jump to 2 more zombies, and the pain lasts for 3 seconds.`),
     T('plasma', 'Plasma', '#ff3d6e', 560, 'bolt', `
     A gatling gun that never lets up.
     Small bullets, but a steady stream of them at one zombie after another.
@@ -317,7 +437,7 @@ Barrage Walker|met3 ab10|#ff6a3a racks hands|Five rockets at a time. Ability: Ba
 Gunship|air1|#ff3df0 prop minis2|A gunship takes off and circles the area, shooting any zombie it flies over.`),
     T('mint', 'Mint', '#ffc933', 600, 'none', `
     Prints money at the end of every round.
-    It does not attack. Build it early and it pays for itself in about 12 rounds. Levels and evolutions make it pay more.
+    It does not attack. Build it early and it pays for itself over time. Levels and evolutions make it pay more.
     Getting rich for the late game
     Fighting`, { dmg: 28, rate: .7, range: 4.4, cash: 2 }, `
 Vault|int.03 cash1|#ffc933 pillars|Pays more, plus 3% interest on the money you hold each round, up to a limit.
@@ -334,6 +454,25 @@ King Midas|ice.12 x.25 d1.6|#ffe14a crown throne|Turns zombies to gold far more 
 Bounty Board|big1.5 o.6 d1.6|#ff5a5a swords2 skulls|Does 150% more damage to bosses and giants, and kills pay 90% more.
 Coin Tornado|tor1 cash1|#ffd24a funnel coins6|Every 5 seconds a whirlwind of coins spins back along the road and carries zombies with it.
 Jackpot Cannon|chg7 ab5|#ff4fd8 cannon dice2|Every fifth shot hits 7 times as hard. Ability: Jackpot drops a pile of cash.`),
+    T('train', 'Train', '#e0a03a', 620, 'train', `
+    Runs a steam train up the road.
+    Every 7 seconds a train leaves the station and drives up the road toward the gate. It hits every zombie it meets.
+    Long straight roads full of zombies
+    The wait between trains`, { dmg: 50, rate: .14, range: 5, cars: 2, push: .6 }, `
+Long Train|cars2|#4fc08a stacks|Two more carriages, and each of them hits every zombie again.
+Bullet Train|r1.4 d1.15|#8ad8ff antenna|A sleek new engine leaves almost half again as often.
+Coal Fire|pool1.5 b.5|#ff6a1f flames|Drops hot coals on the road, and zombies it hits keep burning.
+Gold Express|o.4 jack.06|#ffd24a coins4|Kills pay 40% more, and now and then one drops a jackpot.
+Maglev|t.25 strip1|#b0e0ff coils3|Floats on magnets that tear off armor, and 1 hit in 4 stuns.
+Night Express|r1.35 p.4|#7a6aff prop|Leaves even more often, and shoves zombies farther back.
+Hell Train|cars2 boom.7|#ff3a1a skulls flames|Two more carriages of fire, and zombies that die explode.
+War Train|sent2 d1.3|#8a9a6a cannon racks|Two sentry guns guard the station, and the train hits harder.
+Money Train|cash2 o.3|#7dffb0 coins5|Delivers money every round, and its kills pay even more.
+Circus Train|wild1 cars1 x.15|#ff5ad0 dice3|Every train is a different element, which sets off combos with your other towers.
+Lightning Line|cloud2 d1.3|#ffe14a bolts|Two storm clouds follow the line and hunt zombies by themselves.
+Frost Line|ice.2 shat.5|#9fe8ff crystals snow|1 zombie in 5 freezes, and chilled zombies take half again as much damage.
+Snow Plow|p1 w.35|#e8f6ff shield snow|A huge plow throws zombies far back and leaves them slow.
+Rocket Train|r1.2 d1.5 x.3|#ff5a3a racks flames|Rockets on the back. It leaves more often, and 1 hit in 3 does far more damage.`),
     T('grave', 'Grave', '#6fe3b4', 650, 'bolt', `
     Spits ghost skulls, and raises the dead to fight for you.
     When a zombie dies near it, there is a 1 in 4 chance that its bones get up, walk back along the road and fight.
@@ -391,6 +530,25 @@ Fireworks|frag4 jack.08|#ff4fd8 orbs6 bolts|Rockets burst into 7, and kills may 
 Stun Rockets|t.35|#ffe14a coils3 racks|Every zombie caught in a blast has about a 1 in 3 chance of being stunned.
 Nuke|chg6 s1.2|#9dff3c skulls sun|Every fifth missile is a nuke, with 6 times the damage over a huge area.
 Orbital Cannon|met3 ab10|#ffffff dish gyro|3 extra missiles every 4 seconds. Ability: Barrage rains missiles on the whole map.`),
+    T('school', 'School', '#8ac46a', 740, 'none', `
+    Teaches your other towers for free.
+    After every round, the lowest-level tower in reach goes up a level at no cost. The school itself does not attack.
+    Cheap towers packed close together
+    Towers that are waiting to evolve`, { dmg: 30, rate: .8, range: 4.2, teach: 1 }, `
+Academy|teach1|#5ab0ff flags|Teaches two levels after every round instead of one.
+Boot Camp|adm.15|#ff8a5a swords2|Trains fighters. Towers nearby also hit 15% harder.
+University|teach1 g1.2|#ffd24a pillars|Teaches three levels a round, to towers farther away.
+Library|acost.12|#c89a6a lamps|Towers nearby pay 12% less for levels and evolutions.
+War College|adm.12 asp.1|#ff5a5a cannon flags|Towers nearby hit 27% harder in all, and attack 10% faster.
+Science Club|arg.12 adet1|#5affd8 dish|Towers nearby reach 12% farther, and can see ghosts.
+Ivy League|teach2|#4fc06a vines tree|Teaches five levels after every round. Nothing learns faster.
+Scholarship|cash2 int.02|#7dffb0 coins4|Students pay it back. Earns money every round, plus 2% interest on what you have saved.
+Grand Library|acost.13 g1.2|#b08aff spires lamps|Levels and evolutions nearby cost 25% less, and it reaches farther.
+School of Luck|aluck.08|#ff6ad0 dice3 halo|Gambles on towers nearby win 8% more often, whatever their level.
+Drill Sergeant|asp.2 adm.1|#ff3d3d flags racks|Towers nearby attack 30% faster in all, and hit even harder.
+Magic School|met2|#c77dff shards4 moon|Students practice outside. 2 spells fall on zombies every 4 seconds.
+Robotics Lab|dron2|#8ab8ff gears3 antenna|The students build two flying robots that hunt zombies.
+Observatory|arg.15 met1|#ffe98a bigeye dish|Towers nearby reach 27% farther in all, and a falling star hits a zombie every 4 seconds.`),
     T('chrono', 'Chrono', '#5ad1c8', 780, 'pulse', `
     Slows time for every zombie around it.
     Each pulse hurts everything in range a little and slows it by almost half.
@@ -538,6 +696,22 @@ The Oracle|m1 s.5 d1.5|#5affea bigeye gyro halo|Three much bigger stars at a tim
 Cluster Bombs|frag3|#ffb020 barrels2 lamps|Every explosion throws out three smaller ones.
 Shell Shock|t.25 d1.4|#4dc8ff tanks stacks|Hits 40% harder, and about one zombie in three is stunned.
 Big Boss Boom|d1.6 big1 boom1|#ff2a2a cannon flames horns crown|Hurts bosses twice as much, and zombies Rocco kills explode.`),
+    H('duke', 'Duke', 'the Gunslinger', '#d9a066', 700, 'snipe', `
+    Never misses, and can shoot anything on the map.
+    One bullet at a time from a long revolver, with a good chance of a critical hit.
+    Bosses and runaways
+    Big crowds`, { dmg: 46, rate: .42, range: 6, crit: .15 }, `
+Quick Draw|m1|#e0b060 cape barrels2|Draws a second revolver and shoots two zombies at once.
+Bounty Hunter|o.4 x.15|#d9705a swords2 coins5|Lands more critical hits, and his kills pay 40% more.
+Legend of the West|hop2 d1.5|#f0d080 sun crown throne|Hits 50% harder, and every bullet bounces to two more zombies.`),
+    H('olive', 'Olive', 'the Bartender', '#9fc46a', 650, 'lob', `
+    Her drinks slow zombies down and speed your towers up.
+    Every glass splashes a group and slows it. Towers inside her ring attack 8% faster. She cannot hit flyers.
+    Packed groups, and a base full of towers
+    Flyers`, { dmg: 26, rate: .5, range: 4.6, splash: 1.2, slow: .35, asp: .08 }, `
+Spilled Drinks|pool1|#8ac0c8 tanks|Every glass leaves a puddle that keeps hurting zombies.
+House Special|asp.1 g1.15|#d98ab0 lamps orbs3|Nearby towers attack even faster, and she throws farther.
+Top Shelf|m1 d1.5 t.12|#e8c878 crown pillars minis3|Throws two drinks at a time that hit 50% harder and can stun.`),
 ];
 const TD = {};
 [...TOWERS, ...HEROES].forEach(t => TD[t.id] = t);
@@ -580,15 +754,17 @@ const ABILITIES = [{ name: '', cd: 0, text: '', icon: '' },
     { name: 'Ground Slam', cd: 45, text: 'Hurts and stuns every zombie on the map.', icon: 'quake', do: { dmg: 5, stun: 2 } }, { name: 'Throw Out', cd: 55, text: 'Hurts every zombie and throws it back up the road.', icon: 'wind', do: { dmg: 5, push: 9 } }, { name: 'Last Call', cd: 60, text: 'Finishes off every zombie under 35% health. Bosses lose 5%.', icon: 'skull', do: { exec: .35 } },
     { name: 'Power Cut', cd: 45, text: 'Stuns every zombie and tears off armor and shields.', icon: 'lamp', do: { stun: 3, strip: 1 } }, { name: 'Overdrive', cd: 60, text: 'All your towers attack twice as fast for 10 seconds.', icon: 'bolt', do: { over: 10 } }, { name: 'Thunderstorm', cd: 50, text: 'Lightning strikes every zombie on the map very hard.', icon: 'sun', do: { dmg: 14 } },
     { name: 'Slow Hands', cd: 45, text: 'Every zombie walks 60% slower for 8 seconds.', icon: 'clock', do: { slow: 8 } }, { name: 'Bad Omen', cd: 55, text: 'Every zombie takes 50% more damage for 8 seconds.', icon: 'eye', do: { vul: 8 } }, { name: 'Twist of Fate', cd: 70, text: 'Sends every zombie except bosses far back down the road.', icon: 'hole', do: { back: 14, dmg: 4 } },
-    { name: 'Carpet Bomb', cd: 45, text: 'Bombs the whole map for 3 seconds.', icon: 'rocket', do: { barr: 1 } }, { name: 'Dynamite Stick', cd: 50, text: 'Takes 40% off the toughest zombie. Bosses lose 8%.', icon: 'mine', do: { big: .4 } }, { name: 'The Big One', cd: 70, text: 'One blast hits every zombie very hard and stuns them.', icon: 'quake', do: { dmg: 14, stun: 2.5 } }];
-const HERO_AB = { ace: [11, 12, 13], lady: [14, 15, 16], bruno: [17, 18, 19], volt: [20, 21, 22], zara: [23, 24, 25], rocco: [26, 27, 28] };
+    { name: 'Carpet Bomb', cd: 45, text: 'Bombs the whole map for 3 seconds.', icon: 'rocket', do: { barr: 1 } }, { name: 'Dynamite Stick', cd: 50, text: 'Takes 40% off the toughest zombie. Bosses lose 8%.', icon: 'mine', do: { big: .4 } }, { name: 'The Big One', cd: 70, text: 'One blast hits every zombie very hard and stuns them.', icon: 'quake', do: { dmg: 14, stun: 2.5 } },
+    { name: 'Warning Shot', cd: 45, text: 'Hurts every zombie, and all but bosses run away for 2 seconds.', icon: 'target', do: { fear: 2, dmg: 4 } }, { name: 'Dead or Alive', cd: 65, text: 'For 10 seconds zombies take 50% more damage and pay double.', icon: 'cash', do: { vul: 10, rush: 10 } }, { name: 'High Noon', cd: 60, text: 'Shoots every zombie hard, and takes 35% off the toughest one. Bosses lose 8%.', icon: 'sun', do: { dmg: 9, big: .35 } },
+    { name: 'Round of Drinks', cd: 45, text: 'Splashes every zombie and slows it by 60% for 7 seconds.', icon: 'snow', do: { slow: 7, dmg: 3 } }, { name: 'Happy Hour', cd: 60, text: 'All your towers attack twice as fast for 9 seconds.', icon: 'clock', do: { over: 9 } }, { name: 'On the Rocks', cd: 60, text: 'Stuns every zombie for 4 seconds. They take 50% more damage while it lasts.', icon: 'snow', do: { stun: 4, vul: 4 } }];
+const HERO_AB = { ace: [11, 12, 13], lady: [14, 15, 16], bruno: [17, 18, 19], volt: [20, 21, 22], zara: [23, 24, 25], rocco: [26, 27, 28], duke: [29, 30, 31], olive: [32, 33, 34] };
 // What each tower is for.
 const CLASSES = [
-    { id: 'attack', name: 'Attackers', one: 'Attacker', icon: 'sword', text: 'hit hard, a few zombies at a time', ids: ['blade', 'dice', 'hawk', 'cards', 'plasma', 'prism', 'light'] },
-    { id: 'blast', name: 'Blasters', one: 'Blaster', icon: 'flame', text: 'hurt whole crowds at once', ids: ['fire', 'earth', 'storm', 'venom', 'swarm', 'void'] },
-    { id: 'control', name: 'Control', one: 'Control', icon: 'snow', text: 'slow, push and block zombies', ids: ['frost', 'gale', 'thorn', 'tide'] },
-    { id: 'summon', name: 'Summoners', one: 'Summoner', icon: 'turret', text: 'make helpers that fight for you', ids: ['forge', 'grave', 'sky'] },
-    { id: 'support', name: 'Support', one: 'Support', icon: 'heart', text: 'help your other towers and your wallet', ids: ['mint', 'beacon', 'chrono'] }
+    { id: 'attack', name: 'Attackers', one: 'Attacker', icon: 'sword', text: 'hit hard, a few zombies at a time', ids: ['blade', 'dice', 'mimic', 'bandit', 'hawk', 'cards', 'plasma', 'prism', 'light'] },
+    { id: 'blast', name: 'Blasters', one: 'Blaster', icon: 'flame', text: 'hurt whole crowds at once', ids: ['fire', 'earth', 'storm', 'venom', 'train', 'swarm', 'void'] },
+    { id: 'control', name: 'Control', one: 'Control', icon: 'snow', text: 'slow, push and block zombies', ids: ['frost', 'gale', 'thorn', 'bubble', 'magnet', 'tide'] },
+    { id: 'summon', name: 'Summoners', one: 'Summoner', icon: 'turret', text: 'make helpers that fight for you', ids: ['knight', 'forge', 'puppet', 'grave', 'sky'] },
+    { id: 'support', name: 'Support', one: 'Support', icon: 'heart', text: 'help your other towers and your wallet', ids: ['mint', 'beacon', 'school', 'chrono'] }
 ];
 const classOf = (k) => CLASSES.find(c => c.ids.includes(k));
 // PROTOTYPE - NOT FOR PRODUCTION. Zombies, bosses, combos, buffs, difficulty, the shop and achievements.
@@ -599,7 +775,8 @@ const COMBOS = {};
     ['chrono', 'void', 'Time Rift', 'stun'], ['prism', 'light', 'Prismatic', 'crit'], ['venom', 'frost', 'Brittle Rot', 'crit'], ['dice', 'light', 'Lucky Break', 'crit'], ['thorn', 'fire', 'Brush Fire', 'boom'], ['thorn', 'venom', 'Nettle Sting', 'crit'],
     ['blade', 'storm', 'Conductor', 'boom'], ['blade', 'frost', 'Clean Cut', 'crit'], ['hawk', 'light', 'Silver Bullet', 'crit'], ['hawk', 'chrono', 'Bullet Time', 'crit'], ['cards', 'dice', 'Full House', 'crit'], ['cards', 'fire', 'Hot Hand', 'boom'], ['mint', 'dice', 'Side Bet', 'crit'],
     ['mint', 'earth', 'Gold Vein', 'boom'], ['forge', 'tide', 'Quench', 'stun'], ['grave', 'light', 'Exorcism', 'crit'], ['grave', 'void', 'Underworld', 'stun'], ['sky', 'gale', 'Tailwind', 'boom'], ['sky', 'storm', 'Air Raid', 'boom'], ['swarm', 'venom', 'Angry Bees', 'boom'],
-    ['plasma', 'tide', 'Flash Boil', 'boom'], ['prism', 'frost', 'Ice Mirror', 'crit'], ['chrono', 'earth', 'Rockfall', 'stun']].forEach(([a, b, n, f]) => { COMBOS[a + b] = [n, f]; COMBOS[b + a] = [n, f]; });
+    ['plasma', 'tide', 'Flash Boil', 'boom'], ['prism', 'frost', 'Ice Mirror', 'crit'], ['chrono', 'earth', 'Rockfall', 'stun'], ['magnet', 'fire', 'Smelter', 'boom'], ['magnet', 'storm', 'Supercharge', 'stun'], ['bubble', 'storm', 'Static Pop', 'boom'], ['bubble', 'frost', 'Snow Globe', 'stun'],
+    ['train', 'thorn', 'Derailed', 'stun'], ['train', 'earth', 'Cave-in', 'boom'], ['knight', 'light', 'Crusade', 'crit'], ['knight', 'fire', 'Flaming Sword', 'crit'], ['puppet', 'grave', 'Last Dance', 'stun'], ['mimic', 'cards', 'Bluff', 'crit'], ['bandit', 'dice', 'Double Down', 'crit']].forEach(([a, b, n, f]) => { COMBOS[a + b] = [n, f]; COMBOS[b + a] = [n, f]; });
 const WILD = ['fire', 'frost', 'storm', 'tide', 'gale', 'earth', 'venom', 'light', 'void'];
 const ZOMBIES = {
     walker: { name: 'Shambler', hp: 1, speed: 1.5, gold: 5, from: 1, w: 1, size: 1, lives: 1, note: 'Slow and simple.' },
@@ -679,7 +856,7 @@ const PERKS = [
     { id: 'plat', name: 'Coin collector', icon: 'plat', max: 5, price: 60, text: n => `Earn ${8 * n}% more platinum.` }
 ];
 const perkPrice = (p, n) => Math.round(p.price * (1 + .6 * n));
-const HERO_PRICE = { ace: 0, lady: 120, bruno: 120, volt: 150, zara: 150, rocco: 150 };
+const HERO_PRICE = { ace: 0, lady: 120, bruno: 120, volt: 150, zara: 150, rocco: 150, duke: 180, olive: 180 };
 const FEATS = [
     { id: 'k1', name: 'First blood', text: 'Destroy 100 zombies', stat: 'kills', goal: 100, plat: 10 }, { id: 'k2', name: 'Exterminator', text: 'Destroy 5,000 zombies', stat: 'kills', goal: 5000, plat: 50 }, { id: 'k3', name: 'One man army', text: 'Destroy 50,000 zombies', stat: 'kills', goal: 50000, plat: 150 },
     { id: 'r1', name: 'Warming up', text: 'Clear round 10', stat: 'best', goal: 10, plat: 10 }, { id: 'r2', name: 'Halfway house', text: 'Clear round 50', stat: 'best', goal: 50, plat: 60 }, { id: 'r3', name: 'Beat the house', text: 'Win a game', stat: 'wins', goal: 1, plat: 200 },
@@ -687,7 +864,7 @@ const FEATS = [
     { id: 'g1', name: 'Feeling lucky', text: 'Win 10 level gambles', stat: 'gwins', goal: 10, plat: 20 }, { id: 'g2', name: 'Five at once', text: 'Win a +5 level gamble', stat: 'g5', goal: 1, plat: 50 }, { id: 'g3', name: 'Long shot', text: 'Win a x10 spin of the Money Wheel', stat: 'w10', goal: 1, plat: 60 },
     { id: 'g4', name: 'Touched by fate', text: 'Spin a Divine buff', stat: 'divine', goal: 1, plat: 100 }, { id: 'g5', name: 'Cursed', text: 'Spin 10 Curses', stat: 'curses', goal: 10, plat: 20 }, { id: 'g6', name: 'Sure bet', text: 'Win 10 round bets', stat: 'betw', goal: 10, plat: 40 },
     { id: 'b1', name: 'Boss slayer', text: 'Destroy 10 bosses', stat: 'bosses', goal: 10, plat: 40 }, { id: 'f1', name: 'Airtight', text: 'Clear 10 rounds in a row without a leak', stat: 'clean', goal: 10, plat: 30 }, { id: 'c1', name: 'Combo artist', text: 'Set off 200 combos', stat: 'combos', goal: 200, plat: 40 },
-    { id: 't1', name: 'Collector', text: 'Build all 23 towers', stat: 'built', goal: 23, plat: 60 }, { id: 'm1', name: 'World tour', text: 'Clear round 10 on 10 maps', stat: 'toured', goal: 10, plat: 80 }, { id: 'd1', name: 'Regular', text: 'Finish 3 daily challenges', stat: 'dailies', goal: 3, plat: 60 }, { id: 's1', name: 'Big spender', text: 'Use 20 power-ups', stat: 'used', goal: 20, plat: 30 }
+    { id: 't1', name: 'Collector', text: 'Build all 31 towers', stat: 'built', goal: 31, plat: 60 }, { id: 'm1', name: 'World tour', text: 'Clear round 10 on 10 maps', stat: 'toured', goal: 10, plat: 80 }, { id: 'd1', name: 'Regular', text: 'Finish 3 daily challenges', stat: 'dailies', goal: 3, plat: 60 }, { id: 's1', name: 'Big spender', text: 'Use 20 power-ups', stat: 'used', goal: 20, plat: 30 }
 ];
 const TIERS = [['Beginner', 1, '#4fd08a'], ['Intermediate', 1.2, '#4aa8ff'], ['Advanced', 1.5, '#ff9a3d'], ['Expert', 2, '#ff4d6a']];
 const th = (base, alt, road, edge, glow, sun, amb, lamp, pattern, props) => ({ base, alt, road, edge, glow, sun, amb, lamp, pattern, props: props.split(' ') });
@@ -695,33 +872,35 @@ const flipZ = (p) => p.map(([x, z]) => [x, -z]);
 const twinA = [[-33, -12], [-22, -12], [-22, -4], [-14, -4], [-14, -14], [-6, -14], [-6, -4], [2, -4], [2, -14], [10, -14], [10, -4], [18, -4], [18, -12], [33, -12]];
 const MAPS = [
     // ---- beginner
-    { id: 'plaza', name: 'Neon Plaza', tier: 0, rule: 'No tricks. A good first map.', mech: '', plaza: [[0, 0, 5]], paths: [[[[-33, -5], [-22, -5], [-22, 14], [-15, 14], [-15, -14], [-8, -14], [-8, 14], [8, 14], [8, -14], [15, -14], [15, 14], [22, 14], [22, -5], [33, -5]]]], theme: th('#24481f', '#325c28', '#a3783a', '#5a3d1e', '#ffd25a', [1.25, 1.05, .75], [.34, .38, .5], '#ffdf80', 'grass', 'lamp tree gem gem building') },
-    { id: 'speed', name: 'Speedway', tier: 0, rule: 'A race car tears round the track every 16 seconds and flattens zombies.', mech: 'race', paths: [[[[-33, 14], [18, 14], [24, 8.5], [24, -8.5], [18, -14], [-18, -14], [-24, -8.5], [-24, 2], [-18, 7.5], [12, 7.5], [17, 4], [17, -4], [12, -7.5], [-12, -7.5], [-17, -4.5], [-17, -1], [-13, 1.5], [8, 1.5], [8, -1.5], [6, -2]]]], theme: th('#2a3038', '#343c46', '#3b3f4a', '#f2f2f2', '#ff3d4e', [1.15, 1.1, 1.05], [.4, .42, .5], '#fff0c0', 'tile', 'lamp pylon flag building') },
-    { id: 'ice', name: 'Frostbyte Field', tier: 0, rule: 'Black ice. Zombies slide faster, but slows and stuns last twice as long.', mech: 'ice', paths: [[[[-33, -14], [23, -14], [23, -7], [-23, -7], [-23, 0], [23, 0], [23, 7], [-23, 7], [-23, 14], [33, 14]]]], theme: th('#2b4a70', '#375d86', '#4f7fa8', '#bfeaff', '#5ff2ff', [.85, 1, 1.25], [.36, .44, .62], '#8fe9ff', 'ice', 'lamp crystal tree crystal building') },
-    { id: 'farm', name: 'Harvest Hollow', tier: 0, rule: 'Pumpkins ripen every round. Click them for cash.', mech: 'farm', paths: [[[[-15, -24], [-15, -10], [-23, -10], [-23, 14], [-16, 14], [-16, -3], [-8.5, -3], [-8.5, 14], [-1, 14], [-1, -13], [7, -13], [7, 14], [15, 14], [15, -13], [22.5, -13], [22.5, 7], [33, 7]]]], theme: th('#4a3a16', '#5e4a1c', '#8a6a3a', '#4a3416', '#ffa52e', [1.3, 1, .65], [.4, .36, .4], '#ffb85a', 'grass', 'lamp pumpkin hay pumpkin tree building') },
-    { id: 'clock', name: 'Clockwork Core', tier: 0, rule: 'The clock speeds up and slows down, and so do the zombies.', mech: 'clock', plaza: [[0, 0, 2.6]], paths: [[[[-33, -14], [23, -14], [23, 14], [-23, 14], [-23, -7], [16, -7], [16, 7], [-16, 7], [-16, 0], [0, 0]]]], theme: th('#33271c', '#453424', '#7a5a35', '#c98b3a', '#ffb347', [1.2, .9, .6], [.36, .32, .4], '#ffb347', 'metal', 'lamp gear gear building') },
-    { id: 'swamp', name: 'Toxic Swamp', tier: 0, rule: 'Zombies heal slowly in the sludge. Burn and poison hurt 50% more.', mech: 'swamp', paths: [[[[-33, 13], [-16, 13], [-16, 4], [-23, 4], [-23, -13], [-9, -13], [-9, 12], [-2, 12], [-2, -13], [5.5, -13], [5.5, 13], [13, 13], [13, -13], [20.5, -13], [20.5, 4], [33, 4]]]], theme: th('#1f3320', '#2a4426', '#4d5a2a', '#9dff3c', '#8dff3c', [.95, 1.05, .7], [.3, .4, .34], '#b6ff5a', 'swamp', 'lamp mushroom tree mushroom building') },
+    { id: 'plaza', name: 'Neon Plaza', tier: 0, rule: 'No tricks. A good first map.', mech: '', plaza: [[0, 0, 5]], paths: [[[[-33, -5], [-22, -5], [-22, 14], [-15, 14], [-15, -14], [-8, -14], [-8, 14], [8, 14], [8, -14], [15, -14], [15, 14], [22, 14], [22, -5], [33, -5]]]], theme: th('#5b8a46', '#6b9a50', '#d2b078', '#8a6238', '#ffd25a', [1.25, 1.05, .75], [.34, .38, .5], '#ffdf80', 'grass', 'lamp tree gem gem building') },
+    { id: 'speed', name: 'Speedway', tier: 0, rule: 'A race car tears round the track every 16 seconds and flattens zombies.', mech: 'race', paths: [[[[-33, 14], [18, 14], [24, 8.5], [24, -8.5], [18, -14], [-18, -14], [-24, -8.5], [-24, 2], [-18, 7.5], [12, 7.5], [17, 4], [17, -4], [12, -7.5], [-12, -7.5], [-17, -4.5], [-17, -1], [-13, 1.5], [8, 1.5], [8, -1.5], [6, -2]]]], theme: th('#5c6672', '#667180', '#3f444f', '#f2f2f2', '#ff3d4e', [1.15, 1.1, 1.05], [.4, .42, .5], '#fff0c0', 'tile', 'lamp pylon flag building') },
+    { id: 'ice', name: 'Frostbyte Field', tier: 0, rule: 'Black ice. Zombies slide faster, but slows and stuns last twice as long.', mech: 'ice', paths: [[[[-33, -14], [23, -14], [23, -7], [-23, -7], [-23, 0], [23, 0], [23, 7], [-23, 7], [-23, 14], [33, 14]]]], theme: th('#86aec8', '#9cc2d8', '#5f90b8', '#e4f2fa', '#5ff2ff', [.85, 1, 1.25], [.36, .44, .62], '#8fe9ff', 'ice', 'lamp crystal tree crystal building') },
+    { id: 'farm', name: 'Harvest Hollow', tier: 0, rule: 'Pumpkins ripen every round. Click them for cash.', mech: 'farm', paths: [[[[-15, -24], [-15, -10], [-23, -10], [-23, 14], [-16, 14], [-16, -3], [-8.5, -3], [-8.5, 14], [-1, 14], [-1, -13], [7, -13], [7, 14], [15, 14], [15, -13], [22.5, -13], [22.5, 7], [33, 7]]]], theme: th('#8a9a48', '#9caa55', '#b98a54', '#6e4a26', '#ffa52e', [1.3, 1, .65], [.4, .36, .4], '#ffb85a', 'grass', 'lamp pumpkin hay pumpkin tree building') },
+    { id: 'clock', name: 'Clockwork Core', tier: 0, rule: 'The clock speeds up and slows down, and so do the zombies.', mech: 'clock', plaza: [[0, 0, 2.6]], paths: [[[[-33, -14], [23, -14], [23, 14], [-23, 14], [-23, -7], [16, -7], [16, 7], [-16, 7], [-16, 0], [0, 0]]]], theme: th('#6e563c', '#7d6346', '#b08a56', '#e0aa55', '#ffb347', [1.2, .9, .6], [.36, .32, .4], '#ffb347', 'metal', 'lamp gear gear building') },
+    { id: 'swamp', name: 'Toxic Swamp', tier: 0, rule: 'Zombies heal slowly in the sludge. Burn and poison hurt 50% more.', mech: 'swamp', paths: [[[[-33, 13], [-16, 13], [-16, 4], [-23, 4], [-23, -13], [-9, -13], [-9, 12], [-2, 12], [-2, -13], [5.5, -13], [5.5, 13], [13, 13], [13, -13], [20.5, -13], [20.5, 4], [33, 4]]]], theme: th('#4e6b3c', '#5c7a44', '#8d8a52', '#5f6a2c', '#8dff3c', [.95, 1.05, .7], [.3, .4, .34], '#b6ff5a', 'swamp', 'lamp mushroom tree mushroom building') },
     // ---- intermediate
-    { id: 'magma', name: 'Magma Foundry', tier: 1, rule: 'Vents erupt every 12 seconds and scorch zombies on the road.', mech: 'magma', paths: [[[[-33, -4], [-23, -4], [-23, 14], [-16.5, 14], [-16.5, -14], [-10, -14], [-10, 14], [-3.5, 14], [-3.5, -14], [3.5, -14], [3.5, 14], [10, 14], [10, -14], [16.5, -14], [16.5, 14], [23, 14], [23, -4], [33, -4]]]], theme: th('#2b1714', '#3c1f19', '#54342c', '#ff5a1f', '#ff6a1f', [1.2, .7, .5], [.42, .28, .3], '#ff7a2a', 'rock', 'lamp rock crystal pylon building') },
-    { id: 'storm', name: 'Storm Rooftops', tier: 1, rule: 'Lightning strikes a tower now and then and doubles its speed.', mech: 'storm', paths: [[[[-16, -24], [-16, -10], [-23, -10], [-23, 14], [-16, 14], [-16, -2], [-9, -2], [-9, 14], [-2, 14], [-2, -13], [22, -13], [22, -6.5], [5, -6.5], [5, 0], [22, 0], [22, 7], [5, 7], [5, 14], [33, 14]]]], theme: th('#1f2740', '#2a3556', '#3d4b78', '#ffe14a', '#ffe14a', [.75, .8, 1.15], [.34, .36, .55], '#ffe14a', 'tile', 'lamp pylon building building') },
-    { id: 'casino', name: 'Casino Strip', tier: 1, rule: 'A free slot spin every 5 rounds.', mech: 'casino', paths: [[[[-33, -14], [-21, -14], [-21, 14], [21, 14], [21, -14], [-14, -14], [-14, 7], [14, 7], [14, -7], [-7, -7], [-7, 0], [4, 0]]]], plaza: [[4, 0, 2.4]], theme: th('#3a1030', '#4d163f', '#7a1f45', '#ffcf4a', '#ff3df0', [1.1, .85, .95], [.42, .28, .46], '#ff6df5', 'tile', 'lamp pylon gem building') },
-    { id: 'rift', name: 'Void Rift', tier: 1, rule: 'Zombies step through a portal halfway and come out across the map.', mech: 'rift', paths: [[[[-33, -13], [-6, -13], [-6, -6.5], [-22, -6.5], [-22, 0], [-6, 0], [-6, 6.5], [-22, 6.5], [-22, 13], [-6, 13]], [[6, -13], [22, -13], [22, -6.5], [6, -6.5], [6, 0], [22, 0], [22, 6.5], [6, 6.5], [6, 13], [33, 13]]]], theme: th('#20143a', '#2c1b50', '#4a2f80', '#b06bff', '#b04dff', [.9, .7, 1.25], [.36, .26, .52], '#c77dff', 'tile', 'lamp crystal pylon building') },
-    { id: 'gears', name: 'Gearworks', tier: 1, rule: 'Three giant gears turn after every round and carry your towers with them.', mech: 'gears', discs: [[-16, 0, 5], [0, 0, 5], [16, 0, 5]], paths: [[[[-33, 13], [-24, 13], [-24, -14], [-19, -14], [-19, -8], [-13, -8], [-13, -14], [-8, -14], [-8, 14], [-3, 14], [-3, 8], [3, 8], [3, 14], [8, 14], [8, -14], [13, -14], [13, -8], [19, -8], [19, -14], [24, -14], [24, 13], [33, 13]]]], theme: th('#2c3138', '#383f48', '#6a5a42', '#e0a24a', '#ffb02e', [1.1, 1, .85], [.4, .4, .46], '#ffcf7a', 'metal', 'lamp gear pylon building') },
-    { id: 'belts', name: 'Conveyor', tier: 1, rule: 'The road is a belt. Some stretches run fast and some run slow, and they keep swapping.', mech: 'belts', paths: [[[[-33, -14], [-5, -14], [-5, -7], [-23, -7], [-23, 0], [-5, 0], [-5, 7], [-23, 7], [-23, 14], [23, 14], [23, 7], [3, 7], [3, 0], [23, 0], [23, -7], [3, -7], [3, -14], [33, -14]]]], theme: th('#2a2c3a', '#363a4c', '#3a3d4c', '#ffcf3a', '#3df0a0', [1.05, 1.05, 1.1], [.38, .4, .48], '#eaf6ff', 'metal', 'lamp pylon gear building') },
-    { id: 'docks', name: 'Tidal Docks', tier: 1, rule: 'Every 22 seconds the tide rolls in and washes zombies near the front back up the road.', mech: 'tide', paths: [[[[-33, -10], [-22, -10], [-22, 13], [-15, 13], [-15, -13], [-7.5, -13], [-7.5, 13], [0, 13], [0, -13], [7.5, -13], [7.5, 13], [15, 13], [15, -13], [22.5, -13], [22.5, 8], [33, 8]]]], theme: th('#1d3d4a', '#26505e', '#7a5f3e', '#4a3826', '#3fd8ff', [1.1, 1.05, 1], [.36, .44, .54], '#ffe0a0', 'sand', 'lamp crate buoy crate building') },
-    { id: 'grotto', name: 'Glowcap Grotto', tier: 1, rule: 'Towers reach 25% less in the dark. Click a mushroom to light it for 4 rounds.', mech: 'grotto', paths: [[[[-33, 4], [-22.5, 4], [-22.5, -13], [-14, -13], [-14, 14], [-6, 14], [-6, -6], [2, -6], [2, 14], [9.5, 14], [9.5, -13], [23, -13], [23, -6], [16.5, -6], [16.5, 14], [33, 14]]]], theme: th('#16202c', '#1c2b38', '#3a3550', '#5affd0', '#3dffc8', [.4, .55, .75], [.24, .3, .42], '#7affd8', 'rock', 'lamp mushroom crystal rock building') },
+    { id: 'magma', name: 'Magma Foundry', tier: 1, rule: 'Vents erupt every 12 seconds and scorch zombies on the road.', mech: 'magma', paths: [[[[-33, -4], [-23, -4], [-23, 14], [-16.5, 14], [-16.5, -14], [-10, -14], [-10, 14], [-3.5, 14], [-3.5, -14], [3.5, -14], [3.5, 14], [10, 14], [10, -14], [16.5, -14], [16.5, 14], [23, 14], [23, -4], [33, -4]]]], theme: th('#54342c', '#663f33', '#8a5a48', '#ff7a3a', '#ff6a1f', [1.2, .7, .5], [.42, .28, .3], '#ff7a2a', 'rock', 'lamp rock crystal pylon building') },
+    { id: 'storm', name: 'Storm Rooftops', tier: 1, rule: 'Lightning strikes a tower now and then and doubles its speed.', mech: 'storm', paths: [[[[-16, -24], [-16, -10], [-23, -10], [-23, 14], [-16, 14], [-16, -2], [-9, -2], [-9, 14], [-2, 14], [-2, -13], [22, -13], [22, -6.5], [5, -6.5], [5, 0], [22, 0], [22, 7], [5, 7], [5, 14], [33, 14]]]], theme: th('#4a5268', '#555e76', '#7684ae', '#ffe27a', '#ffe14a', [.75, .8, 1.15], [.34, .36, .55], '#ffe14a', 'tile', 'lamp pylon building building') },
+    { id: 'casino', name: 'Casino Strip', tier: 1, rule: 'A free slot spin every 5 rounds.', mech: 'casino', paths: [[[[-33, -14], [-21, -14], [-21, 14], [21, 14], [21, -14], [-14, -14], [-14, 7], [14, 7], [14, -7], [-7, -7], [-7, 0], [4, 0]]]], plaza: [[4, 0, 2.4]], theme: th('#51466a', '#5b4f75', '#a04a5c', '#e0c070', '#ff3df0', [1.1, .85, .95], [.42, .28, .46], '#ff6df5', 'tile', 'lamp pylon gem building') },
+    { id: 'rift', name: 'Void Rift', tier: 1, rule: 'Zombies step through a portal halfway and come out across the map.', mech: 'rift', paths: [[[[-33, -13], [-6, -13], [-6, -6.5], [-22, -6.5], [-22, 0], [-6, 0], [-6, 6.5], [-22, 6.5], [-22, 13], [-6, 13]], [[6, -13], [22, -13], [22, -6.5], [6, -6.5], [6, 0], [22, 0], [22, 6.5], [6, 6.5], [6, 13], [33, 13]]]], theme: th('#48445e', '#524d6a', '#7a7294', '#b8a6d8', '#b04dff', [.9, .7, 1.25], [.36, .26, .52], '#c77dff', 'tile', 'lamp crystal pylon building') },
+    { id: 'gears', name: 'Gearworks', tier: 1, rule: 'Three giant gears turn after every round and carry your towers with them.', mech: 'gears', discs: [[-16, 0, 5], [0, 0, 5], [16, 0, 5]], paths: [[[[-33, 13], [-24, 13], [-24, -14], [-19, -14], [-19, -8], [-13, -8], [-13, -14], [-8, -14], [-8, 14], [-3, 14], [-3, 8], [3, 8], [3, 14], [8, 14], [8, -14], [13, -14], [13, -8], [19, -8], [19, -14], [24, -14], [24, 13], [33, 13]]]], theme: th('#6a727c', '#757e89', '#a08a68', '#d8a85a', '#ffb02e', [1.1, 1, .85], [.4, .4, .46], '#ffcf7a', 'metal', 'lamp gear pylon building') },
+    { id: 'belts', name: 'Conveyor', tier: 1, rule: 'The road is a belt. Some stretches run fast and some run slow, and they keep swapping.', mech: 'belts', paths: [[[[-33, -14], [-5, -14], [-5, -7], [-23, -7], [-23, 0], [-5, 0], [-5, 7], [-23, 7], [-23, 14], [23, 14], [23, 7], [3, 7], [3, 0], [23, 0], [23, -7], [3, -7], [3, -14], [33, -14]]]], theme: th('#5c6478', '#687086', '#474c5c', '#f0c850', '#3df0a0', [1.05, 1.05, 1.1], [.38, .4, .48], '#eaf6ff', 'metal', 'lamp pylon gear building') },
+    { id: 'docks', name: 'Tidal Docks', tier: 1, rule: 'Every 22 seconds the tide rolls in and washes zombies near the front back up the road.', mech: 'tide', paths: [[[[-33, -10], [-22, -10], [-22, 13], [-15, 13], [-15, -13], [-7.5, -13], [-7.5, 13], [0, 13], [0, -13], [7.5, -13], [7.5, 13], [15, 13], [15, -13], [22.5, -13], [22.5, 8], [33, 8]]]], theme: th('#bfa573', '#cab183', '#8d6c46', '#5f4529', '#3fd8ff', [1.1, 1.05, 1], [.36, .44, .54], '#ffe0a0', 'sand', 'lamp crate buoy crate building') },
+    { id: 'grotto', name: 'Glowcap Grotto', tier: 1, rule: 'Towers reach 25% less in the dark. Click a mushroom to light it for 4 rounds.', mech: 'grotto', paths: [[[[-33, 4], [-22.5, 4], [-22.5, -13], [-14, -13], [-14, 14], [-6, 14], [-6, -6], [2, -6], [2, 14], [9.5, 14], [9.5, -13], [23, -13], [23, -6], [16.5, -6], [16.5, 14], [33, 14]]]], theme: th('#33495a', '#3c5567', '#6a648a', '#6fe0c0', '#3dffc8', [.4, .55, .75], [.24, .3, .42], '#7affd8', 'rock', 'lamp mushroom crystal rock building') },
     // ---- advanced
-    { id: 'twin', name: 'Twin Gates', tier: 2, rule: 'Two roads at once.', mech: '', hp: .82, paths: [[twinA], [flipZ(twinA)]], theme: th('#243447', '#2f455d', '#5a6f8a', '#ff4fd8', '#ff4fd8', [1, .95, 1.05], [.36, .36, .5], '#ff9df0', 'metal', 'lamp gear crystal building') },
-    { id: 'blackout', name: 'Blackout City', tier: 2, rule: 'Too dark to aim. Towers reach 15% less, unless they stand near a lamp.', mech: 'dark', paths: [[[[-33, -2], [-22, -2], [-22, -13], [-6, -13], [-6, -6.5], [-15, -6.5], [-15, 14], [-8, 14], [-8, 1], [0, 1], [0, 14], [7, 14], [7, -13], [22, -13], [22, -6], [14, -6], [14, 12], [33, 12]]]], theme: th('#161a26', '#1d2333', '#2b3246', '#3df0ff', '#3df0ff', [.35, .42, .65], [.2, .23, .36], '#ffe9a0', 'tile', 'lamp building pylon lamp') },
-    { id: 'lunar', name: 'Lunar Station', tier: 2, rule: 'Low gravity. Anything that knocks zombies back throws them twice as far.', mech: 'lunar', paths: [[[[-33, -13], [-11, -13], [-7, -9.5], [-7, -6], [-10, -3], [-20, -3], [-23.5, 0], [-23.5, 10.5], [-20, 14], [-15, 14], [-12, 11], [-12, 6.5], [-9, 4], [-3, 4], [0, 7], [0, 11], [3, 14], [10, 14], [13, 11], [13, 2], [10, -1], [4, -1], [1, -4], [1, -10.5], [4, -13.5], [10, -13.5], [16, -7.5], [20, -7.5], [23, -4], [23, 6], [33, 6]]]], theme: th('#3a3d4a', '#484c5c', '#70758a', '#2a2c38', '#7ab8ff', [1.2, 1.2, 1.3], [.26, .28, .38], '#cfe4ff', 'rock', 'lamp rock dome crystal pylon') },
-    { id: 'grave', name: 'Graveyard Shift', tier: 2, rule: 'One zombie in six gets up again as a Crawler.', mech: 'grave', paths: [[[[-33, -14], [-22, -14], [-22, -5], [-14.5, -5], [-14.5, -14], [-7, -14], [-7, -5], [0.5, -5], [0.5, -14], [8, -14], [8, 2], [-23, 2], [-23, 14], [-16, 14], [-16, 8], [-9, 8], [-9, 14], [15.5, 14], [15.5, -13], [22.5, -13], [22.5, 6], [33, 6]]]], theme: th('#1d2a26', '#263630', '#4a4a46', '#2c2c30', '#6fe3b4', [.75, .9, .95], [.28, .34, .42], '#a0ffd0', 'grass', 'lamp tomb deadtree tomb building') },
+    { id: 'twin', name: 'Twin Gates', tier: 2, rule: 'Two roads at once.', mech: '', hp: .82, paths: [[twinA], [flipZ(twinA)]], theme: th('#4a5a6e', '#54657a', '#8a9cb4', '#f2b6dc', '#ff4fd8', [1, .95, 1.05], [.36, .36, .5], '#ff9df0', 'metal', 'lamp gear crystal building') },
+    { id: 'blackout', name: 'Blackout City', tier: 2, rule: 'Too dark to aim. Towers reach 15% less, unless they stand near a lamp.', mech: 'dark', paths: [[[[-33, -2], [-22, -2], [-22, -13], [-6, -13], [-6, -6.5], [-15, -6.5], [-15, 14], [-8, 14], [-8, 1], [0, 1], [0, 14], [7, 14], [7, -13], [22, -13], [22, -6], [14, -6], [14, 12], [33, 12]]]], theme: th('#2c3346', '#343c52', '#4a5470', '#6fd8ea', '#3df0ff', [.35, .42, .65], [.2, .23, .36], '#ffe9a0', 'tile', 'lamp building pylon lamp') },
+    { id: 'lunar', name: 'Lunar Station', tier: 2, rule: 'Low gravity. Anything that knocks zombies back throws them twice as far.', mech: 'lunar', paths: [[[[-33, -13], [-11, -13], [-7, -9.5], [-7, -6], [-10, -3], [-20, -3], [-23.5, 0], [-23.5, 10.5], [-20, 14], [-15, 14], [-12, 11], [-12, 6.5], [-9, 4], [-3, 4], [0, 7], [0, 11], [3, 14], [10, 14], [13, 11], [13, 2], [10, -1], [4, -1], [1, -4], [1, -10.5], [4, -13.5], [10, -13.5], [16, -7.5], [20, -7.5], [23, -4], [23, 6], [33, 6]]]], theme: th('#737788', '#7f8394', '#a2a6b6', '#5a5e6c', '#7ab8ff', [1.2, 1.2, 1.3], [.26, .28, .38], '#cfe4ff', 'rock', 'lamp rock dome crystal pylon') },
+    { id: 'grave', name: 'Graveyard Shift', tier: 2, rule: 'One zombie in six gets up again as a Crawler.', mech: 'grave', paths: [[[[-33, -14], [-22, -14], [-22, -5], [-14.5, -5], [-14.5, -14], [-7, -14], [-7, -5], [0.5, -5], [0.5, -14], [8, -14], [8, 2], [-23, 2], [-23, 14], [-16, 14], [-16, 8], [-9, 8], [-9, 14], [15.5, 14], [15.5, -13], [22.5, -13], [22.5, 6], [33, 6]]]], theme: th('#4c6658', '#577264', '#8a8a80', '#55555a', '#6fe3b4', [.75, .9, .95], [.28, .34, .42], '#a0ffd0', 'grass', 'lamp tomb deadtree tomb building') },
     // ---- expert
-    { id: 'cross', name: 'Crossfire', tier: 3, rule: 'Four gates, four roads, one vault in the middle.', mech: '', hp: .5, plaza: [[0, 0, 2.6]], paths: [[[[-33, 2], [-23, 2], [-23, 14], [-9, 14], [-9, 6], [-16, 6], [-16, 0], [-1.6, 0]]], [[[33, -2], [23, -2], [23, -14], [9, -14], [9, -6], [16, -6], [16, 0], [1.6, 0]]], [[[0, -24], [0, -15], [-22, -15], [-22, -6], [-14, -6], [-14, -10], [-7, -10], [-7, -6], [0, -6], [0, -1.6]]], [[[0, 24], [0, 15], [22, 15], [22, 6], [14, 6], [14, 10], [7, 10], [7, 6], [0, 6], [0, 1.6]]]], theme: th('#3a2a1a', '#4a3622', '#9a7a4a', '#4a3018', '#ff5a3d', [1.3, 1, .7], [.4, .34, .36], '#ffc07a', 'sand', 'lamp rock pylon building') },
-    { id: 'house', name: 'The House', tier: 3, rule: 'A short road, and the House makes up a new rule every round.', mech: 'house', paths: [[[[-33, -10], [12, -10], [12, 0], [-12, 0], [-12, 10], [33, 10]]]], theme: th('#0f3a2a', '#15492f', '#7a1f2a', '#ffcf4a', '#ffd24a', [1.15, 1, .8], [.34, .36, .38], '#ffe08a', 'tile', 'lamp chip pylon gem building') },
+    { id: 'cross', name: 'Crossfire', tier: 3, rule: 'Four gates, four roads, one vault in the middle.', mech: '', hp: .5, plaza: [[0, 0, 2.6]], paths: [[[[-33, 2], [-23, 2], [-23, 14], [-9, 14], [-9, 6], [-16, 6], [-16, 0], [-1.6, 0]]], [[[33, -2], [23, -2], [23, -14], [9, -14], [9, -6], [16, -6], [16, 0], [1.6, 0]]], [[[0, -24], [0, -15], [-22, -15], [-22, -6], [-14, -6], [-14, -10], [-7, -10], [-7, -6], [0, -6], [0, -1.6]]], [[[0, 24], [0, 15], [22, 15], [22, 6], [14, 6], [14, 10], [7, 10], [7, 6], [0, 6], [0, 1.6]]]], theme: th('#b08c58', '#bb9965', '#8a6238', '#5c3c20', '#ff5a3d', [1.3, 1, .7], [.4, .34, .36], '#ffc07a', 'sand', 'lamp rock pylon building') },
+    { id: 'house', name: 'The House', tier: 3, rule: 'A short road, and the House makes up a new rule every round.', mech: 'house', paths: [[[[-33, -10], [12, -10], [12, 0], [-12, 0], [-12, 10], [33, 10]]]], theme: th('#2f6b55', '#377560', '#9c3f4c', '#e0c070', '#ffd24a', [1.15, 1, .8], [.34, .36, .38], '#ffe08a', 'tile', 'lamp chip pylon gem building') },
 ];
+/** Roads are drawn running off the map. Cut each one just behind its gate, so zombies come straight out of it. */
+function cutRoad(piece) { const X = TUNE.gateX + 1, Z = TUNE.gateZ + 1, cut = (e, q) => { const t = Math.max(Math.abs(e[0]) > X ? (Math.abs(e[0]) - X) / Math.abs(e[0] - q[0]) : 0, Math.abs(e[1]) > Z ? (Math.abs(e[1]) - Z) / Math.abs(e[1] - q[1]) : 0); return [e[0] + (q[0] - e[0]) * t, e[1] + (q[1] - e[1]) * t]; }; const n = piece.length; return [cut(piece[0], piece[1]), ...piece.slice(1, n - 1), cut(piece[n - 1], piece[n - 2])]; }
 for (const m of MAPS) {
     const k = TUNE.mapScale;
-    m.paths = m.paths.map(road => road.map(piece => piece.map(([x, z]) => [x * k, z * k * 1.15])));
+    m.paths = m.paths.map(road => road.map(piece => cutRoad(piece.map(([x, z]) => [x * k, z * k * 1.15]))));
     if (m.plaza)
         m.plaza = m.plaza.map(q => q.map(n => n * k));
     if (m.discs)
@@ -784,6 +963,10 @@ class Road {
         }
     } return a < 0 ? null : [a, b]; }
 }
+/** How far along a road its gate stands (way 1), or the house at its end (way -1). */
+function outIn(R, way) { const o = R.at(way > 0 ? .1 : R.total - .1), off = (q) => Math.abs(q.x) > TUNE.gateX || Math.abs(q.z) > TUNE.gateZ; let d = way > 0 ? .1 : R.total - .1; if (!off(o))
+    return way > 0 ? d : R.total - .3; for (let i = 0; i < 80 && off(R.at(d)); i++)
+    d += way * .2; return d; }
 const AIMS = ['First', 'Last', 'Strong', 'Close'];
 const BET_NAMES = ['Flawless', 'Speed run', 'Hold the line'];
 const BET_TIPS = ['Lose no lives', 'Clear the round in time', 'No zombie passes halfway'];
@@ -840,6 +1023,7 @@ class World {
         this.rush = 0;
         this.rage = 0;
         this.lantern = false;
+        this.mark = '';
         this.barr = { t: 0, cd: 0, pw: 0, tw: 0, k: 'fire' };
         this.sc = new WeakMap();
         this.aur = null;
@@ -854,7 +1038,11 @@ class World {
         const rev = this.mode.id === 'reverse';
         this.roads = this.map.paths.map(p => new Road(rev ? p.map(s => s.slice().reverse()).reverse() : p));
         this.seed = seed;
+        this.tries = this.diff.lives === 1 ? 0 : TUNE.tries;
+        this.ends = this.roads.flatMap(r => [1, -1].map(q => { const g = r.at(outIn(r, q)); return [g.x, g.z]; }));
         this.lamps = lampSpots(this.roads);
+        if (this.map.mech !== 'dark' && this.map.mech !== 'grotto')
+            this.lamps = this.lamps.filter((_, i) => i % 3 === 0); // only the dark maps need them all
         const each = (f) => Array.from({ length: nPlayers }, (_, i) => f(i)), sand = this.mode.id === 'sandbox';
         this.players = each(i => ({ cash: sand ? 1e8 : Math.round((TUNE.startCash + TUNE.roadCash * (this.map.paths.length - 1) + 60 * this.perk(i, 'cash')) * (nPlayers > 1 ? .75 : 1)), name: 'P' + (i + 1) }));
         this.spins = each(() => 0);
@@ -878,6 +1066,9 @@ class World {
     // ---- prices
     cost(k, p = 0) { return Math.round(TD[k].cost * this.diff.price * (1 - .02 * this.perk(p, 'cost')) / 5) * 5; }
     baseCost(t) { return Math.max(...t.parts.map(p => TD[p.k].cost)); }
+    /** Built since the last round and not changed by luck: it can still be taken back for everything it cost. */
+    fresh(t) { return this.phase === 'prep' && t.born === this.round && !t.parts.some((_, i) => this.base(t, i).acost > 0); }
+    refund(t) { return Math.round(t.spent * (this.fresh(t) ? 1 : TUNE.sell + .04 * this.perk(t.p, 'sell'))); }
     cheaper(t) { return 1 - Math.min(.4, this.near(t, 'acost')); }
     levelCost(t) { return Math.max(5, Math.round(this.baseCost(t) * TUNE.levelCost * Math.pow(TUNE.levelGrowth, t.lvl - 1) * this.diff.price * Math.max(.4, 1 + this.buff('cost')) * this.cheaper(t))); }
     gambleCost(t, n = 1) { return Math.max(3, Math.round(this.levelCost(t) * TUNE.gambleCost * TUNE.gambleMult[Math.max(0, TUNE.gambleSteps.indexOf(n))])); }
@@ -913,6 +1104,8 @@ class World {
         s.asp *= up;
         if (t.lvl >= 20)
             s.det = 1;
+        if (s.feed)
+            s.dmg *= 1 + Math.min(2, s.feed * t.kills);
         return c[0] = s;
     }
     auras() { if (!this.aur) {
@@ -947,7 +1140,7 @@ class World {
             s.det = 1;
         return c[1] = s;
     }
-    canPlace(x, z) { return Math.abs(x) < TUNE.mapX - .6 && Math.abs(z) < TUNE.mapZ - .6 && this.roads.every(r => r.dist(x, z) > 1.5) && this.towers.every(t => Math.hypot(t.x - x, t.z - z) > 1.5) && (this.map.discs || []).every(([a, b, r]) => { const q = Math.hypot(x - a, z - b); return q < r - .6 || q > r + 1; }); }
+    canPlace(x, z) { return Math.abs(x) < TUNE.mapX - .6 && Math.abs(z) < TUNE.mapZ - .6 && this.roads.every(r => r.dist(x, z) > 1.5) && this.ends.every(([a, b]) => Math.hypot(a - x, b - z) > 2.4) && this.towers.every(t => Math.hypot(t.x - x, t.z - z) > 1.5) && (this.map.discs || []).every(([a, b, r]) => { const q = Math.hypot(x - a, z - b); return q < r - .6 || q > r + 1; }); }
     /** The stretch of road a tower can reach, on the lane with the most zombies. */
     reach(t, r) {
         const key = t.id + ':' + r.toFixed(1);
@@ -995,7 +1188,7 @@ class World {
                 const n = this.cost(c.k, c.p);
                 if (!pay(n))
                     return poor;
-                this.addTower(c.k, c.x, c.z, c.p, D.hero ? 1 + Math.floor(this.round / 3) : 1 + this.perk(c.p, 'level'), [], n);
+                this.addTower(c.k, c.x, c.z, c.p, D.hero ? 1 + Math.floor(this.round / 3) : 1 + this.perk(c.p, 'level'), [], n).born = this.round;
                 return null;
             }
             case 'level': {
@@ -1041,6 +1234,7 @@ class World {
                 const n = TUNE.gambleSteps.includes(c.n) ? c.n : 1, cost = this.gambleCost(t, n);
                 if (!pay(cost))
                     return poor;
+                t.born = -1;
                 const ch = this.gambleOdds(t, n), r = this.rng(), win = r < ch;
                 t.lock = TUNE.gambleTime + .2;
                 this.pend.push({ t: TUNE.gambleTime, p: c.p, cash: 0, id: t.id, n, win });
@@ -1050,7 +1244,7 @@ class World {
             case 'sell': {
                 if (!mine || t.lock > 0)
                     return null;
-                const n = Math.round(t.spent * (TUNE.sell + .04 * this.perk(c.p, 'sell')));
+                const n = this.refund(t);
                 pl.cash += n;
                 this.towers = this.towers.filter(q => q !== t);
                 this.dirty();
@@ -1102,7 +1296,7 @@ class World {
                     return poor;
                 const [a] = L;
                 this.towers = this.towers.filter(q => !L.includes(q));
-                this.towers.push({ ...a, id: this.ids++, parts: L.map(q => ({ ...q.parts[0], cd: 0, tm: {} })), ult: true, kills: L.reduce((s, q) => s + q.kills, 0), dealt: L.reduce((s, q) => s + q.dealt, 0), spent: L.reduce((s, q) => s + q.spent, 0) + TUNE.ultCost });
+                this.towers.push({ ...a, id: this.ids++, parts: L.map(q => ({ ...q.parts[0], cd: 0, tm: {} })), ult: true, born: -1, kills: L.reduce((s, q) => s + q.kills, 0), dealt: L.reduce((s, q) => s + q.dealt, 0), spent: L.reduce((s, q) => s + q.spent, 0) + TUNE.ultCost });
                 this.dirty();
                 this.syncUnits();
                 this.ev.push(['ult', a.x, a.z, c.p]);
@@ -1200,6 +1394,7 @@ class World {
         return out.sort((a, b) => a.t - b.t);
     }
     startWave() {
+        this.mark = this.mode.id === 'sandbox' ? '' : JSON.stringify(this.save());
         this.round++;
         this.queue = this.makeWave(this.round);
         this.waveT = 0;
@@ -1256,6 +1451,15 @@ class World {
             this.lives += s.life;
             this.ev.push(['txt', t.x, t.z, `+${s.life} ${s.life > 1 ? 'lives' : 'life'}`, '#ff8a9a']);
         } }));
+        // schools give out free levels, always to whichever tower in reach has the fewest
+        for (const t of this.towers)
+            t.parts.forEach((_, i) => { const s = this.stats(t, i); for (let q = 0; q < s.teach; q++) {
+                const o = this.towers.filter(n => n !== t && !n.ult && !this.hero(n) && n.lock <= 0 && n.lvl < this.cap(n) && Math.hypot(n.x - t.x, n.z - t.z) <= s.range + .3).sort((a, b) => a.lvl - b.lvl)[0];
+                if (!o)
+                    break;
+                o.lvl++;
+                this.ev.push(['lvl', o.x, o.z, '+1 level', '#9fe07a']);
+            } });
         if (this.map.mech === 'casino' && this.round % 5 === 0) {
             this.free = this.free.map(n => n + 1);
             this.ev.push(['toast', 'You won a free slot spin']);
@@ -1294,7 +1498,7 @@ class World {
         if (o.boss)
             hp = this.hpAt(this.round) * (o.fast ? TUNE.bossFast : TUNE.bossTank) * (.5 + .1 * bossN) * (this.players.length > 1 ? 1.25 : 1);
         const G = this.roads.length, open = Math.min(G, 1 + Math.floor(this.round / 8)), lane = o.lane ?? (o.boss ? this.round : this.round + this.ids % open) % G, sh = Z.shield && !o.boss ? hp * Z.shield : 0;
-        const e = { id: this.ids++, k, tier, lane, d: o.d ?? 0, hp, max: hp, x: -99, z: 0, yaw: 0, slow: 0, slowT: 0, stunT: 0, stunImm: 0, dot: 0, dotT: 0, dotTw: 0, mark: '', markT: 0, rxT: 0, vul: 0, vulT: 0, strip: false, fearT: 0, fearImm: 0, under: 0, lift: 0, iceT: 0, orbT: 0, spinT: 0, skulls: o.boss ? 3 : 0, shield: sh, smax: sh, boss: o.boss || '', fast: !!o.fast, cd: 3, size: o.boss ? (o.fast ? 1.9 : 2.5) + bossN * .06 : Z.size, pushed: 0, hurt: 0,
+        const e = { id: this.ids++, k, tier, lane, d: o.d ?? 0, hp, max: hp, x: -99, z: 0, yaw: 0, slow: 0, slowT: 0, stunT: 0, stunImm: 0, dot: 0, dotT: 0, dotTw: 0, mark: '', markT: 0, rxT: 0, vul: 0, vulT: 0, strip: false, fearT: 0, fearImm: 0, under: 0, lift: 0, iceT: 0, orbT: 0, spinT: 0, skulls: o.boss ? 3 : 0, shield: sh, smax: sh, held: 0, heldImm: 0, bub: 0, boss: o.boss || '', fast: !!o.fast, cd: 3, size: o.boss ? (o.fast ? 1.9 : 2.5) + bossN * .06 : Z.size, pushed: 0, hurt: 0,
             gold: o.boss ? 120 + 60 * bossN * bossN : Z.gold * (1 + TUNE.bountyTier * (tier - 1)), lives: o.boss ? 30 + 5 * bossN : Z.lives * (1 + TUNE.leakTier * (tier - 1)), speed: o.boss ? (o.fast ? 2.5 : 1.15) : Z.speed };
         const p = this.roads[lane].at(e.d);
         e.x = p.x;
@@ -1363,6 +1567,15 @@ class World {
             }
             if (st.push > 0)
                 this.push(e, st.push);
+            if (st.bub > 0 && held && !e.boss && (st.bub > 2 || !this.giant(e)) && e.bub <= 0) {
+                e.bub = e.lift = st.bub;
+                e.stunT = Math.max(e.stunT, st.bub);
+                e.stunImm = Math.max(e.stunImm, st.bub + 1.5);
+                e.bubD = dmg;
+                e.bubS = st;
+                e.bubK = k;
+                e.bubTw = tw ? tw.id : 0;
+            }
             if (st.rewind > 0 && !e.boss && e.pushed < TUNE.pushMax && this.rng() < st.rewind) {
                 this.ev.push(['blink', e.x, e.z, k]);
                 this.push(e, 5);
@@ -1527,7 +1740,7 @@ class World {
         for (const t of this.towers)
             t.parts.forEach((pt, i) => {
                 const s = this.base(t, i);
-                for (const [kind, n] of [['sent', s.sent], ['dron', s.dron], ['air', s.air], ['cloud', s.cloud]])
+                for (const [kind, n] of [['sent', s.sent], ['dron', s.dron], ['air', s.air], ['cloud', s.cloud], ['knight', s.kn]])
                     for (let q = 0; q < n; q++)
                         want.set(`${t.id}:${i}:${kind}:${q}`, () => {
                             let x = t.x, z = t.z;
@@ -1539,7 +1752,7 @@ class World {
                                     if (this.roads.every(R => R.dist(x, z) > 1.25) && this.towers.every(o => o === t || Math.hypot(o.x - x, o.z - z) > 1) && this.units.every(u => u.kind !== 'sent' || Math.hypot(u.x - x, u.z - z) > .6))
                                         break;
                                 }
-                            return { id: this.ids++, key: `${t.id}:${i}:${kind}:${q}`, kind, k: pt.k, tw: t.id, i, q, x, y: kind === 'sent' ? 0 : 2, z, yaw: 0, cd: q * .2, tgt: 0, a: q * 6.283 / Math.max(1, n), fire: 0, evo: pt.evo.length };
+                            return { id: this.ids++, key: `${t.id}:${i}:${kind}:${q}`, kind, k: pt.k, tw: t.id, i, q, x, y: kind === 'sent' || kind === 'knight' ? 0 : 2, z, yaw: 0, cd: q * .2, tgt: 0, a: kind === 'knight' ? 7 : q * 6.283 / Math.max(1, n), fire: 0, evo: pt.evo.length };
                         });
             });
         this.units = this.units.filter(u => u.kind === 'turret' ? this.zones.some(z => z.id === u.tw) : want.has(u.key));
@@ -1619,6 +1832,8 @@ class World {
                     }
                 }
             }
+            else if (u.kind === 'knight')
+                this.guard(u, t, s, dt);
             else if (u.kind === 'cloud') {
                 const L = this.targets({ x: t.x, z: t.z, mode: 2 }, s, 1 + u.q, s.range * 1.5), e = L[Math.min(u.q, L.length - 1)], gx = e ? e.x : t.x + Math.cos(u.a + this.time * .4) * 1.8, gz = e ? e.z : t.z + Math.sin(u.a + this.time * .4) * 1.8, dx = gx - u.x, dz = gz - u.z, far = Math.hypot(dx, dz), v = Math.min(far, 4.2 * dt);
                 if (far > .02) {
@@ -1636,11 +1851,69 @@ class World {
             }
         }
     }
+    /** A knight: holds one zombie on the road and hits it. u.a is the strength it has left; below zero it is resting. */
+    guard(u, t, s, dt) {
+        const r = this.reach(t, s.range);
+        if (!r)
+            return;
+        const n = Math.max(1, s.kn), gap = Math.min(1.25, (r.b - r.a) / n), home = this.roads[r.lane].at(Math.max(r.a + .3, Math.min(r.b - .3, (r.a + r.b) / 2 + (u.q - (n - 1) / 2) * gap)));
+        if (u.a < 0) {
+            u.a += dt;
+            u.y = -3;
+            u.x = t.x;
+            u.z = t.z;
+            if (u.a >= 0) {
+                u.a = 7;
+                u.y = 0;
+            }
+            return;
+        }
+        u.y = 0;
+        const can = (q) => !this.giant(q) && !ZOMBIES[q.k].fly && q.heldImm <= 0;
+        let e = this.enemies.find(q => q.id === u.tgt && this.ok(q) && Math.hypot(q.x - home.x, q.z - home.z) < 2.6);
+        if (!e) {
+            const L = this.enemies.filter(q => this.ok(q) && this.sees(q, s) && Math.hypot(q.x - home.x, q.z - home.z) < 1.9);
+            e = L.find(q => can(q) && q.held <= 0) || L[0];
+            u.tgt = e ? e.id : 0;
+        }
+        const gx = e ? e.x + Math.sin(e.yaw) * .75 : home.x, gz = e ? e.z + Math.cos(e.yaw) * .75 : home.z, dx = gx - u.x, dz = gz - u.z, far = Math.hypot(dx, dz), v = Math.min(far, 4.5 * dt);
+        if (far > .02) {
+            u.x += dx / far * v;
+            u.z += dz / far * v;
+        }
+        if (!e) {
+            u.yaw = far > .1 ? Math.atan2(dx, dz) : home.a + Math.PI;
+            u.a = Math.min(7, u.a + dt);
+            return;
+        }
+        u.yaw = Math.atan2(e.x - u.x, e.z - u.z);
+        if (far > .9)
+            return;
+        if (can(e)) {
+            e.held = .15;
+            u.a -= dt;
+        }
+        if (u.cd <= 0 && !(t.jam > 0)) {
+            u.cd = 1 / s.rate;
+            u.fire = .2;
+            this.hit(e, s.dmg, s, u.k, t);
+            this.ev.push(['pop', e.x, .8, e.z, '#eef2ff']);
+        }
+        if (u.a <= 0) {
+            e.heldImm = 1.5;
+            e.held = 0;
+            u.tgt = 0;
+            u.a = -4.5;
+        }
+    }
+    popBubble(e) { const st = e.bubS, r = 1 + st.splash * .4, tw = this.tw(e.bubTw || 0); e.bub = 0; e.lift = 0; this.ev.push(['burst', e.x, e.z, r]); for (const o of this.around(e.x, e.z, r))
+        this.hit(o, e.bubD, st, e.bubK, tw, true); }
     /** Seconds to a helper's next shot. Towers that warm up make their helpers warm up too. */
     warm(t, i, s) { const pt = t.parts[i]; if (s.ramp)
         pt.heat = Math.min(1, pt.heat + .06); return 1 / (s.rate * (1 + s.ramp * pt.heat)); }
     // ---- towers
     run(t, i, dt) {
+        var _a;
         const pt = t.parts[i], D = TD[pt.k], s = this.stats(t, i), two = this.over > 0 || t.boost > 0 ? 2 : 1, pw = s.dmg * Math.max(.35, s.rate), c = this.color(pt), y = t.ult ? 3 : 1.7 + pt.evo.length * .3, tm = pt.tm;
         const any = (k) => this.enemies.some(e => this.ok(e) && Math.hypot(e.x - t.x, e.z - t.z) < s.range * k), rd = (key, first = 1.5) => { const v = Math.max(0, (tm[key] ?? first) - dt * two); tm[key] = v; return v <= 0; };
         // extra attacks on their own timers
@@ -1761,7 +2034,7 @@ class World {
             }
             return;
         }
-        const ts = this.targets(t, s, s.atk === 'pulse' ? 999 : 1 + s.multi, s.atk === 'snipe' ? 99 : s.range, s.atk === 'lob');
+        const ts = this.targets(t, s, s.atk === 'pulse' || s.atk === 'pull' ? 999 : 1 + s.multi, s.atk === 'snipe' ? 99 : s.range, s.atk === 'lob');
         if (!ts.length) {
             pt.cd = .08;
             pt.heat = Math.max(0, pt.heat - .08);
@@ -1936,6 +2209,97 @@ class World {
                         this.burst(e.x, e.z, s.frag, dmg, st, pt.k, t);
                 }
                 break;
+            case 'bite':
+                for (let q = 0; q <= s.multi && q < ts.length; q++) {
+                    const e = ts[q];
+                    this.ev.push(['bite', e.x, e.z, e.size, c]);
+                    this.hit(e, dmg, st, el, t);
+                    if (st.splash > 0) {
+                        this.ev.push(['boom', e.x, e.z, c, st.splash]);
+                        for (const o of this.around(e.x, e.z, st.splash))
+                            if (o !== e)
+                                this.hit(o, dmg * .6, st, el, t);
+                    }
+                }
+                break;
+            case 'pull': {
+                const to = {};
+                this.ev.push(['suck', t.x, t.z, s.range, c]);
+                for (const e of ts) {
+                    const d = to[_a = e.lane] ?? (to[_a] = this.roads[e.lane].near(t.x, t.z).d);
+                    if (e.d > d + .2)
+                        this.push(e, Math.min(e.d - d, s.pull));
+                    this.hit(e, dmg, st, el, t);
+                }
+                break;
+            }
+            case 'charm':
+                for (let q = 0; q <= s.multi && q < ts.length; q++) {
+                    const e = ts[q], { lane, d } = e;
+                    this.ev.push(['ray', t.x, y, t.z, e.x, .8, e.z, '#e0a6ff']);
+                    this.hit(e, dmg, st, el, t);
+                    if (this.giant(e) || e.hp > 0 && e.hp + e.shield > dmg * s.charm)
+                        continue;
+                    if (e.hp > 0)
+                        this.hurt(e, (e.hp + e.shield + 1) * 2, t, st);
+                    if (this.movers.filter(m => m.kind === 'puppet').length < 14)
+                        this.move('puppet', lane, d, -1.5, 16, .9, dmg * .8, st, pt.k, t, 2 + Math.round(s.charm));
+                }
+                this.ev.push(['shot', pt.k]);
+                break;
+            case 'train': {
+                const r = this.reach(t, s.range);
+                if (!r)
+                    break;
+                const n = 1 + s.cars, d0 = Math.min(r.b, this.roads[r.lane].total - 1 - n * 1.25), end = Math.max(.7, r.a - 2);
+                for (let q = 0; q < n; q++)
+                    this.move('train', r.lane, d0 + q * 1.25, -5, (d0 + q * 1.25 - end) / 5, 1, dmg * (q ? .6 : 1), st, el, t, q);
+                this.ev.push(['toot', t.x, t.z]);
+                break;
+            }
+            case 'reel': { // three reels: a pair hits harder, three alike win a prize
+                const spin = () => Math.floor(this.rng() * 5), A = spin(), lucky = this.rng() < s.luck, b = lucky ? A : spin(), d = lucky ? A : spin(), pair = A === b || b === d || A === d;
+                if (!(A === b && b === d)) {
+                    for (let q = 0; q <= s.multi; q++)
+                        at(ts[q % ts.length], q, dmg * (pair ? 2.2 : 1), { big: pair || boomy });
+                    this.ev.push(['shot', pt.k]);
+                    break;
+                }
+                const all = this.targets(t, s, 99, s.range);
+                this.ev.push(['txt', t.x, t.z, ['Cherries', 'Bells', 'Bars', 'Stars', 'Sevens'][A], '#ffd24a']);
+                if (A === 0) {
+                    this.ev.push(['boom', a.x, a.z, '#ff4a5a', 2]);
+                    for (const e of this.around(a.x, a.z, 2))
+                        this.hit(e, dmg * 3, st, el, t);
+                }
+                else if (A === 1) {
+                    this.ev.push(['ring', t.x, t.z, s.range, '#ffe07a']);
+                    for (const e of all) {
+                        if (e.stunImm <= 0) {
+                            e.stunT = e.boss ? .4 : 1.5;
+                            e.stunImm = e.stunT + 1.6;
+                        }
+                        this.hit(e, dmg, st, el, t);
+                    }
+                }
+                else if (A === 2) {
+                    const g = Math.round((12 + 2.5 * this.round) * this.goldMult());
+                    this.players[t.p].cash += g;
+                    this.ev.push(['jack', t.x, t.z, g]);
+                    this.hit(a, dmg * 3, st, el, t);
+                }
+                else if (A === 3) {
+                    this.ev.push(['zap', t.x, y, t.z, a.x, .7, a.z, '#ffe14a']);
+                    this.hit(a, dmg * 3, st, el, t);
+                    this.bounce(a, 6, dmg * 2.5, st, el, t, '#ffe14a', 'zap');
+                }
+                else {
+                    this.ev.push(['nova', t.x, t.z, s.range, '#ff4a6a']);
+                    for (const e of all)
+                        this.hit(e, dmg * 4, st, el, t);
+                }
+                break;
+            }
             case 'hole':
                 for (let q = 0; q <= s.multi; q++) {
                     const e = ts[q % ts.length];
@@ -2424,16 +2788,20 @@ class World {
             e.iceT -= dt;
             e.orbT -= dt;
             e.spinT -= dt;
+            e.held -= dt;
+            e.heldImm -= dt;
             const R = this.roads[e.lane];
             if (e.dotT > 0) {
                 e.dotT -= dt;
                 this.hurt(e, e.dot * dt * (mech === 'swamp' ? 1.5 : 1), this.tw(e.dotTw));
             }
+            if (e.bub > 0 && (e.bub -= dt) <= 0)
+                this.popBubble(e);
             if (e.hp <= 0)
                 continue;
             if (mech === 'swamp' && !e.boss)
                 e.hp = Math.min(e.max, e.hp + e.max * .015 * dt);
-            if (e.stunT <= 0) {
+            if (e.stunT <= 0 && e.held <= 0) {
                 const v = e.speed * sp * (e.slowT > 0 ? 1 - e.slow : 1) * (mech === 'belts' ? this.belt(e.d) : 1) * (e.fearT > 0 ? -.8 : 1);
                 let nd = Math.max(.6 * +(e.fearT > 0), e.d + v * dt);
                 if (v > 0 && !(ZOMBIES[e.k].fly && !e.boss))
@@ -2492,7 +2860,7 @@ class World {
                 }
                 else if (e.k === 'digger') {
                     e.cd = 5.5;
-                    if (e.d > 4) {
+                    if (e.d > 4 && e.bub <= 0) {
                         e.under = 2.2;
                         this.ev.push(['pop', e.x, .2, e.z, '#8a6a4a']);
                     }
@@ -2651,7 +3019,7 @@ class World {
                         this.hit(e, m.dmg, m.st, m.k, tw, true);
                 }
             }
-            else if (m.kind === 'bones') {
+            else if (m.kind === 'bones' || m.kind === 'puppet') {
                 const e = this.around(m.x, m.z, m.r)[0];
                 if (e) {
                     m.d = was;
@@ -2671,7 +3039,13 @@ class World {
                 for (const e of this.around(m.x, m.z, m.r))
                     if (!m.hits.includes(e.id)) {
                         m.hits.push(e.id);
-                        if (m.kind === 'wave') {
+                        if (m.kind === 'train') {
+                            this.hit(e, m.dmg, m.st, m.k, tw);
+                            this.ev.push(['pop', e.x, .7, e.z, '#ffd9a0']);
+                            if (m.st.pool && !m.n)
+                                this.pool(m.x, m.z, m.st, m.k, tw);
+                        }
+                        else if (m.kind === 'wave') {
                             this.push(e, 2.4);
                             this.hit(e, m.dmg, m.st, m.k, tw);
                         }
@@ -2692,7 +3066,8 @@ class World {
     save() { const o = { map: this.map.id, v: 2 }; for (const k of SAVED)
         o[k] = this[k]; o.zones = this.zones.filter(z => z.kind === 'spikes' || z.kind === 'totem').map(z => ({ ...z, hits: [] })); return o; }
     static load(o) { const w = new World(o.map, o.players.length, o.seed, o.opt); for (const k of SAVED)
-        w[k] = o[k]; w.zones = o.zones || []; if ((o.v || 1) < 2) { /* the roads moved in version 2: old towers are paid back in full */
+        if (o[k] !== undefined)
+            w[k] = o[k]; w.zones = o.zones || []; if ((o.v || 1) < 2) { /* the roads moved in version 2: old towers are paid back in full */
         for (const t of w.towers)
             w.players[t.p].cash += t.spent;
         w.towers = [];
@@ -2702,7 +3077,7 @@ class World {
             w.items = new World(o.map, 1, o.seed, o.opt).items;
     } w.units = []; w.dirty(); w.syncUnits(); return w; }
 }
-const SAVED = ['opt', 'seed', 'time', 'round', 'lives', 'players', 'towers', 'buffs', 'spins', 'free', 'ids', 'kills', 'lantern', 'clover', 'loaded', 'insure', 'used', 'items', 'freeplay', 'pend', 'bets'];
+const SAVED = ['opt', 'seed', 'time', 'round', 'lives', 'players', 'towers', 'buffs', 'spins', 'free', 'ids', 'kills', 'lantern', 'clover', 'loaded', 'insure', 'used', 'items', 'freeplay', 'pend', 'bets', 'tries'];
 const hexCache = {};
 function rgb(h) { if (typeof h !== 'string')
     return h; return hexCache[h] || (hexCache[h] = [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2))); }
@@ -2745,18 +3120,26 @@ function shapeVerts(s) {
             tri(c[i], c[(i + 1) % 4], [0, -h, 0]);
         }
     }
-    else {
-        const N = 8;
-        for (let i = 0; i < N; i++) {
-            const p = (j, y) => [Math.cos((j + .5) / N * 6.2832) * h * 1.08, y, Math.sin((j + .5) / N * 6.2832) * h * 1.08];
-            quad(p(i, -h), p(i + 1, -h), p(i + 1, h), p(i, h));
-            tri(p(i, h), p(i + 1, h), [0, h, 0]);
-            tri(p(i, -h), p(i + 1, -h), [0, -h, 0]);
+    else { // something turned on a lathe: rings of [radius, height, how far the normal leans up at the start and end of the band]
+        const N = s === 'ball' ? 14 : 18, bands = [];
+        if (s === 'ball') {
+            const M = 8;
+            for (let i = 0; i < M; i++) {
+                const u = -1.5708 + i * 3.1416 / M, v = u + 3.1416 / M;
+                bands.push([Math.cos(u) * h, Math.sin(u) * h, Math.cos(u), Math.sin(u), Math.cos(v) * h, Math.sin(v) * h, Math.cos(v), Math.sin(v)]);
+            }
         }
+        else
+            bands.push([0, -h, 0, -1, .515, -h, 0, -1], [.515, -h, 1, 0, .515, .43, 1, 0], [.515, .43, .7, .7, .47, h, .7, .7], [.47, h, 0, 1, 0, h, 0, 1]);
+        for (const [r, y, nr, ny, R, Y, nR, nY] of bands)
+            for (let i = 0; i < N; i++) {
+                const A = i / N * 6.28319, B = (i + 1) / N * 6.28319, pt = (q, rad, yy, na, nb) => [Math.cos(q) * rad, yy, Math.sin(q) * rad, Math.cos(q) * na, nb, Math.sin(q) * na], p0 = pt(A, r, y, nr, ny), p1 = pt(B, r, y, nr, ny), p2 = pt(B, R, Y, nR, nY), p3 = pt(A, R, Y, nR, nY);
+                out.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+            }
     }
     return out;
 }
-const SHAPES = ['box', 'pyr', 'gem', 'cyl'];
+const SHAPES = ['box', 'pyr', 'gem', 'cyl', 'ball'];
 /** A transform you can move, turn and stamp shapes with. */
 class Pen {
     constructor(bat) {
@@ -2828,17 +3211,18 @@ class Pen {
 const LIGHT_MAX = 32;
 const GL_LIGHT = `
 uniform vec3 uSun,uSunC,uAmb,uEye;uniform highp sampler2DShadow uSh;uniform mat4 uSVP;uniform vec4 uLP[${LIGHT_MAX}];uniform vec3 uLC[${LIGHT_MAX}];uniform int uLN;
-vec3 lit(vec3 w,vec3 n,float rim){vec4 s=uSVP*vec4(w+n*.05,1.);vec3 q=s.xyz*.5+.5;float sh=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)sh+=texture(uSh,vec3(q.xy+vec2(i,j)/2048.,q.z-.0012));sh/=9.;
-vec3 c=uAmb*(.65+.35*n.y)+uSunC*max(dot(n,uSun),0.)*sh;
-for(int i=0;i<uLN;i++){vec3 d=uLP[i].xyz-w;float l=length(d),a=max(0.,1.-l/uLP[i].w);c+=uLC[i]*a*a*(.35+.65*max(dot(n,d/l),0.));}
-vec3 v=normalize(uEye-w);c+=uAmb*rim*pow(1.-max(dot(n,v),0.),3.);return c;}`;
+vec3 gSpec=vec3(0.);
+vec3 lit(vec3 w,vec3 n,float rim){vec3 ve=normalize(uEye-w);vec4 s=uSVP*vec4(w+n*.05,1.);vec3 q=s.xyz*.5+.5;float sh=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)sh+=texture(uSh,vec3(q.xy+vec2(i,j)*1.6/float(textureSize(uSh,0).x),q.z-.0011));sh/=9.;if(any(lessThan(q.xy,vec2(0.)))||any(greaterThan(q.xy,vec2(1.))))sh=1.;gSpec=uSunC*pow(max(dot(n,normalize(uSun+ve)),0.),60.)*sh*.22*step(.06,w.y);
+vec3 c=uAmb*mix(vec3(.72,.62,.56),vec3(1.02,1.06,1.14),n.y*.5+.5)*mix(vec3(.86,.93,1.1),vec3(1.),sh)+uSunC*max(dot(n,uSun),0.)*sh;
+for(int i=0;i<uLN;i++){vec3 d=uLP[i].xyz-w;float l=length(d),a=max(0.,1.-l/uLP[i].w);c+=uLC[i]*a*a*(.35+.65*max(dot(n,d/l),0.));gSpec+=uLC[i]*a*pow(max(dot(n,normalize(d/l+ve)),0.),36.);}
+c+=uAmb*rim*pow(1.-max(dot(n,ve),0.),3.);return c;}
+uniform vec3 uFog;vec3 haze(vec3 c,vec3 w){float f=clamp((-w.z-17.)/9.,0.,1.)*.86;return mix(c,uFog*(1.+w.y*.12),f*step(.0001,uFog.r+uFog.g+uFog.b));}`;
 class Renderer {
     constructor(cv, clear = false) {
         this.cv = cv;
         this.clear = clear;
         this.W = 2;
         this.H = 2;
-        this.pH = 640;
         this.half = [GW / 2, GH / 2];
         this.base = 40;
         this.zoom = 1;
@@ -2854,13 +3238,19 @@ class Renderer {
         this.tgt = [0, 0, 0];
         this.vp = [];
         this.fov = .62;
+        this.mid = 0;
+        this.tilt = 1.8;
+        this.slide = 0;
+        this.table = true;
         this.lights = [];
         this.sun = norm3([.45, 1, .35]);
         this.sunC = [1, 1, 1];
         this.amb = [.3, .3, .4];
         this.shake = 0;
         this.time = 0;
-        this.sat = 1.15;
+        this.sat = 1;
+        this.fog = [0, 0, 0];
+        this.gloss = .3;
         const g = cv.getContext('webgl2', { antialias: false, alpha: clear, premultipliedAlpha: true, powerPreference: 'high-performance' });
         if (!g)
             throw new Error('This game needs WebGL 2');
@@ -2868,17 +3258,18 @@ class Renderer {
         g.getExtension('EXT_color_buffer_float');
         g.getExtension('EXT_color_buffer_half_float');
         const H = '#version 300 es\nprecision highp float;';
-        const VI = H + `layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 a0;layout(location=3)in vec4 a1;layout(location=4)in vec4 a2;layout(location=5)in vec4 aC;uniform mat4 uVP;out vec3 vW,vN,vC;out float vE;void main(){vec4 p=vec4(aP,1.);vW=vec3(dot(a0,p),dot(a1,p),dot(a2,p));vN=vec3(dot(a0.xyz,aN),dot(a1.xyz,aN),dot(a2.xyz,aN));vC=aC.rgb;vE=aC.a;gl_Position=uVP*vec4(vW,1.);}`;
-        this.mk('mesh', VI, H + GL_LIGHT + `in vec3 vW,vN,vC;in float vE;out vec4 o;void main(){vec3 n=normalize(vN);o=vec4(vC*lit(vW,n,1.6)+vC*vE*2.1+vec3(vE*vE*.05),1.);}`);
+        const VI = H + `layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 a0;layout(location=3)in vec4 a1;layout(location=4)in vec4 a2;layout(location=5)in vec4 aC;uniform mat4 uVP;out vec3 vW,vN,vC,vL;out float vE;flat out vec3 vS,vX,vY,vZ;void main(){vec4 p=vec4(aP,1.);vW=vec3(dot(a0,p),dot(a1,p),dot(a2,p));vec3 X=vec3(a0.x,a1.x,a2.x),Y=vec3(a0.y,a1.y,a2.y),Z=vec3(a0.z,a1.z,a2.z);vS=max(vec3(length(X),length(Y),length(Z)),vec3(1e-4));vX=X/vS.x;vY=Y/vS.y;vZ=Z/vS.z;vN=vX*aN.x/vS.x+vY*aN.y/vS.y+vZ*aN.z/vS.z;vL=aP;vC=aC.rgb;vE=aC.a;gl_Position=uVP*vec4(vW,1.);}`;
+        this.mk('mesh', VI, H + GL_LIGHT + `in vec3 vW,vN,vC,vL;in float vE;flat in vec3 vS,vX,vY,vZ;uniform float uBev,uRim,uMut;out vec4 o;void main(){vec3 n=normalize(vN);float ed=0.;if(uBev>.5){vec3 g=(.5-abs(vL))*vS,w=min(vec3(.06),vS*.24),k=(1.-smoothstep(vec3(0.),w,g))*sign(vL);n=normalize(n*.35+vX*k.x+vY*k.y+vZ*k.z);ed=clamp(abs(k.x)+abs(k.y)+abs(k.z)-1.,0.,1.);}vec3 col=vC*(.8+.2*smoothstep(0.,1.2,vW.y))*(1.+.22*ed*max(n.y,0.));col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,uMut);vec3 l=lit(vW,n,uRim);o=vec4(haze(col*l+gSpec*.3*(.3+col)+col*min(vE,1.5)*.95+vec3(vE*vE*.012),vW),1.);}`);
         this.mk('shad', VI, H + `out vec4 o;void main(){o=vec4(1.);}`);
-        this.mk('ground', H + `layout(location=0)in vec2 aP;uniform mat4 uVP;uniform vec2 uHf;out vec3 vW;void main(){vW=vec3(aP.x*uHf.x,0.,aP.y*uHf.y);gl_Position=uVP*vec4(vW,1.);}`, H + GL_LIGHT + `in vec3 vW;uniform sampler2D uT,uG;uniform float uTime;uniform vec2 uHf;out vec4 o;void main(){vec2 uv=vW.xz/uHf*.5+.5;vec3 c=pow(texture(uT,uv).rgb,vec3(2.2)),e=pow(texture(uG,uv).rgb,vec3(2.2));float pu=.8+.2*sin(uTime*2.+vW.x*.6+vW.z*.4);vec3 r=c*lit(vW,vec3(0,1,0),0.)+e*1.9*pu;float f=smoothstep(.66,1.,max(abs(vW.x)/uHf.x,abs(vW.z)/uHf.y));o=vec4(mix(r,r*.18,f),1.);}`);
-        this.mk('dec', H + `layout(location=0)in vec2 aQ;layout(location=1)in vec3 aP;layout(location=2)in vec2 aS;layout(location=3)in vec4 aC;layout(location=4)in vec3 aM;uniform mat4 uVP;uniform vec3 uR,uU;out vec2 q;out vec4 c;flat out vec3 m;void main(){q=aQ;c=aC;m=aM;vec3 w;if(aM.x<1.5)w=aP+vec3(aQ.x*aS.x,0.,aQ.y*aS.y);else if(aM.x<2.5)w=aP+uR*aQ.x*aS.x+uU*aQ.y*aS.y;else w=aP+uR*aQ.x*aS.x+vec3(0,(aQ.y+1.)*.5*aS.y,0);gl_Position=uVP*vec4(w,1.);}`, H + `in vec2 q;in vec4 c;flat in vec3 m;out vec4 o;void main(){float r=length(q),a;if(m.x<.5)a=pow(max(0.,1.-r),2.);else if(m.x<1.5){float t=m.y;a=smoothstep(1.,1.-t*.5,r)*smoothstep(1.-t*2.,1.-t*.5,r);if(m.z>0.)a*=step(.35,fract(atan(q.y,q.x)/6.2832*m.z+m.y));}else if(m.x<2.5)a=pow(max(0.,1.-r),2.2);else a=pow(max(0.,1.-abs(q.x)),1.5)*(.5-q.y*.5);o=vec4(c.rgb*c.a*a,0.);}`);
+        this.mk('ground', H + `layout(location=0)in vec2 aP;uniform mat4 uVP;uniform vec2 uHf;out vec3 vW;void main(){vW=vec3(aP.x*uHf.x*3.,0.,aP.y*uHf.y*3.);gl_Position=uVP*vec4(vW,1.);}`, H + GL_LIGHT + `in vec3 vW;uniform sampler2D uT,uG;uniform float uTime,uGloss,uTb;uniform vec2 uHf;out vec4 o;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float no(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}void main(){vec2 uv=vW.xz/uHf*.5+.5;vec3 c=pow(texture(uT,uv).rgb,vec3(2.2)),e=pow(texture(uG,uv).rgb,vec3(2.2));float pu=.8+.2*sin(uTime*2.+vW.x*.6+vW.z*.4);float g0=no(vW.xz*.22)*.6+no(vW.xz*.7)*.25+no(vW.xz*7.)*.06;c*=.9+.2*g0;float cl=.94+.1*smoothstep(.3,.7,no(vW.xz*.09+vec2(uTime*.06,uTime*.03)));vec3 n=normalize(vec3((no(vW.xz*2.5)-.5)*.16,1.,(no(vW.xz*2.5+9.)-.5)*.16));vec3 gl=lit(vW,n,0.);vec3 r=c*gl*cl+min(gSpec,vec3(1.4))*uGloss*(.35+.65*g0)+e*.8*pu;vec2 bq=abs(vW.xz)-vec2(25.6,17.9);float bd=length(max(bq,0.))+min(max(bq.x,bq.y),0.)-.9;if(uTb<.5)r*=mix(1.,.34,smoothstep(.6,11.,bd));else if(bd>0.){float gr=no(vec2(vW.x*.5,vW.z*6.))*.6+no(vW.xz*9.)*.4,nz=no(vW.xz*14.);vec3 wood=mix(vec3(.17,.066,.026),vec3(.30,.13,.055),gr);vec3 nn=normalize(vec3(sign(vW.x)*step(bq.y,bq.x),0.,sign(vW.z)*step(bq.x,bq.y)));float tl=smoothstep(.75,1.25,bd)-smoothstep(.35,.0,bd);vec3 wl=lit(vW,normalize(vec3(0.,1.,0.)+nn*tl*.9),0.);float gold=smoothstep(.04,.09,bd-.42)*smoothstep(.2,.15,bd-.42);wood=mix(wood,vec3(.75,.48,.13),gold);float sh=smoothstep(1.2,4.2,bd);vec3 felt=vec3(.072,.0135,.026)*(.85+.3*nz)*mix(.3,1.,sh);felt*=mix(1.,.45,smoothstep(6.,34.,bd));r=mix(wood*wl,felt*lit(vW,vec3(0.,1.,0.),0.),smoothstep(1.22,1.28,bd));}else r*=mix(.8,1.,smoothstep(0.,.5,-bd));o=vec4(r,1.);}`);
+        this.mk('dec', H + `layout(location=0)in vec2 aQ;layout(location=1)in vec3 aP;layout(location=2)in vec2 aS;layout(location=3)in vec4 aC;layout(location=4)in vec3 aM;uniform mat4 uVP;uniform vec3 uR,uU;out vec2 q;out vec4 c;flat out vec3 m;void main(){q=aQ;c=aC;m=aM;vec3 w;if(aM.x<1.5)w=aP+vec3(aQ.x*aS.x,0.,aQ.y*aS.y);else if(aM.x<2.5)w=aP+uR*aQ.x*aS.x+uU*aQ.y*aS.y;else w=aP+uR*aQ.x*aS.x+vec3(0,(aQ.y+1.)*.5*aS.y,0);gl_Position=uVP*vec4(w,1.);}`, H + `in vec2 q;in vec4 c;flat in vec3 m;out vec4 o;void main(){float r=length(q),a;if(m.x<.5)a=pow(max(0.,1.-r),2.);else if(m.x<1.5){float t=m.y;a=smoothstep(1.,1.-t*.5,r)*smoothstep(1.-t*2.,1.-t*.5,r);if(m.z>0.)a*=step(.35,fract(atan(q.y,q.x)/6.2832*m.z+m.y));}else if(m.x<2.5){a=pow(max(0.,1.-r),2.2);if(m.y>.5){float k=length(q-vec2(-.42,.45));a=smoothstep(1.,.93,r)*(.1+.9*pow(r,6.))+.9*smoothstep(.2,.05,k);}}else a=pow(max(0.,1.-abs(q.x)),1.5)*(.5-q.y*.5);o=vec4(c.rgb*c.a*a*.55,0.);}`);
         const VQ = H + `layout(location=0)in vec2 aQ;out vec2 v;void main(){v=aQ*.5+.5;gl_Position=vec4(aQ,0.,1.);}`;
         this.mk('bright', VQ, H + `in vec2 v;uniform sampler2D uT;out vec4 o;void main(){vec3 c=min(texture(uT,v).rgb,vec3(9.));float l=max(c.r,max(c.g,c.b));o=vec4(c*smoothstep(.9,2.,l),1.);}`);
         this.mk('down', VQ, H + `in vec2 v;uniform sampler2D uT;uniform vec2 uX;out vec4 o;void main(){vec3 c=texture(uT,v).rgb*4.;c+=texture(uT,v+uX).rgb+texture(uT,v-uX).rgb+texture(uT,v+vec2(uX.x,-uX.y)).rgb+texture(uT,v-vec2(uX.x,-uX.y)).rgb;o=vec4(c/8.,1.);}`);
         this.mk('up', VQ, H + `in vec2 v;uniform sampler2D uT;uniform vec2 uX;out vec4 o;void main(){vec3 c=vec3(0.);for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)c+=texture(uT,v+uX*vec2(i,j)).rgb*float((2-abs(i))*(2-abs(j)));o=vec4(c/16.,1.);}`);
-        this.mk('post', VQ, H + `in vec2 v;uniform sampler2D uT,uB,uD;uniform float uSat,uA;out vec4 o;vec3 ac(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}float ld(vec2 p){float z=texture(uD,p).r*2.-1.;return 440./(221.-z*219.);}
-void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb,bl=texture(uB,v).rgb*.2;bl/=1.+2.2*max(bl.r,max(bl.g,bl.b));float d=ld(v),e=0.;e=max(e,ld(v+vec2(px.x,0.))-d);e=max(e,ld(v-vec2(px.x,0.))-d);e=max(e,ld(v+vec2(0.,px.y))-d);e=max(e,ld(v-vec2(0.,px.y))-d);c*=1.-.5*smoothstep(.28,.6,e);c+=bl;vec2 q=v-.5;if(uA<.5)c*=1.-dot(q,q)*.6;c=ac(c*1.1);float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,uSat);c=pow(max(c,vec3(0.)),vec3(1./2.2));float a=1.;if(uA>.5){a=clamp(t.a+max(bl.r,max(bl.g,bl.b))*.6,0.,1.);c=min(c,vec3(a));}o=vec4(c,a);}`);
+        this.mk('post', VQ, H + `in vec2 v;uniform sampler2D uT,uB,uD;uniform float uSat,uA,uTf;out vec4 o;vec3 ac(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}float ld(vec2 p){float z=texture(uD,p).r*2.-1.;return 440./(221.-z*219.);}
+float ao(vec2 p,float d,vec2 px){float s=0.,asp=px.y/px.x;vec2 rr=vec2(1./asp,1.)/(2.*d*uTf);float a0=fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)*.52;for(int i=0;i<6;i++){float a=float(i)*.5236+a0,r=(i%2==0?.35:.8);vec2 o=vec2(cos(a),sin(a))*r*rr;float x=ld(p+o)-d,y=ld(p-o)-d;if(abs(x)>1.6)x=-y;if(abs(y)>1.6)y=-x;s+=smoothstep(.02,.45,-(x+y)*.5);}return 1.-.62*s/6.;}
+void main(){vec2 tx=1./vec2(textureSize(uT,0));vec2 px=tx*max(1.,float(textureSize(uT,0).y)/800.);vec4 t=texture(uT,v);vec3 c=t.rgb,bl=texture(uB,v).rgb*.06;bl/=1.+2.2*max(bl.r,max(bl.g,bl.b));float d=ld(v),e=0.;e=max(e,ld(v+vec2(px.x,0.))-d);e=max(e,ld(v-vec2(px.x,0.))-d);e=max(e,ld(v+vec2(0.,px.y))-d);e=max(e,ld(v-vec2(0.,px.y))-d);c*=mix(vec3(1.),vec3(.46,.4,.5),smoothstep(.28,.62,e)*.85);if(uA<.5)c*=ao(v,d,px);c+=bl;vec2 q=v-.5;if(uA<.5)c*=1.-dot(q,q)*.28;c=ac(c*.98);float l=dot(c,vec3(.3,.59,.11));float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b)),vs=(hi-lo)/max(hi,.001);c=mix(vec3(l),c,uSat-.2*vs*vs*smoothstep(.1,.6,hi));if(uA<.5)c*=mix(vec3(.96,.99,1.06),vec3(1.03,1.01,.96),smoothstep(.05,.75,l));c=pow(max(c,vec3(0.)),vec3(1./2.2));float a=1.;if(uA>.5){a=clamp(t.a+max(bl.r,max(bl.g,bl.b))*.6,0.,1.);c=min(c,vec3(a));}o=vec4(c,a);}`);
         const qb = (d) => { const v = g.createVertexArray(); g.bindVertexArray(v); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array(d), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0); return v; };
         const Q = [-1, -1, 1, -1, -1, 1, 1, 1];
         this.quad = qb(Q);
@@ -2910,7 +3301,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
         this.spen = pen('s');
         this.shT = g.createTexture();
         g.bindTexture(g.TEXTURE_2D, this.shT);
-        g.texStorage2D(g.TEXTURE_2D, 1, g.DEPTH_COMPONENT24, 2048, 2048);
+        g.texStorage2D(g.TEXTURE_2D, 1, g.DEPTH_COMPONENT24, clear ? 1024 : 3072, clear ? 1024 : 3072);
         g.texParameteri(g.TEXTURE_2D, g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE);
         g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
         g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
@@ -2932,7 +3323,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
         u[a.name.replace('[0]', '')] = g.getUniformLocation(p, a.name);
     } this.prog[n] = { p, u }; }
     ground(a, b) { const g = this.g; this.gTex.forEach(t => g.deleteTexture(t)); this.gTex = [a, b].map(c => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c); g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); return t; }); }
-    resize(w, h, pH = this.pH) {
+    resize(w, h, pH = 0) {
         const g = this.g;
         w = Math.max(2, w | 0);
         h = Math.max(2, h | 0);
@@ -2940,7 +3331,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
             this.cv.width = w;
             this.cv.height = h;
         }
-        const H = Math.max(2, Math.min(h, pH)), W = Math.max(2, Math.round(H * w / h));
+        const H = Math.max(2, pH ? Math.min(h, pH) : Math.round(Math.min(Math.max(h, TUNE.sharp), h * 2))), W = Math.max(2, Math.round(H * w / h));
         if (W === this.W && H === this.H && this.fbo.length)
             return;
         this.W = W;
@@ -2954,7 +3345,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
             const fw = Math.max(1, W >> i), fh = Math.max(1, H >> i), t = g.createTexture();
             g.bindTexture(g.TEXTURE_2D, t);
             g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA16F, fw, fh);
-            const fl = i === 0 ? g.NEAREST : g.LINEAR;
+            const fl = g.LINEAR;
             g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, fl);
             g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, fl);
             g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
@@ -2988,6 +3379,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
     glow(x, z, r, col, a) { this.decal(0, x, .03, z, r, r, col, a); }
     ring(x, z, r, col, a, w = .07, dash = 0, y = .05) { this.decal(1, x, y, z, r, r, col, a, w, dash); }
     orb(x, y, z, r, col, a) { this.decal(2, x, y, z, r, r, col, a); }
+    bubble(x, y, z, r, col, a) { this.decal(2, x, y, z, r, r, col, a, 1); }
     beam(x, z, w, h, col, a, y = 0) { this.decal(3, x, y, z, w, h, col, a); }
     light(x, y, z, r, col, k = 1) { const c = rgb(col); this.lights.push({ x, y, z, r, c: [c[0] * k, c[1] * k, c[2] * k] }); }
     basis() { const f = norm3(sub3(this.tgt, this.eye)), r = norm3(cross3(f, [0, 1, 0])); return { f, r, u: cross3(r, f) }; }
@@ -2995,21 +3387,48 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
     pick(nx, ny) { const { f, r, u } = this.basis(), t = Math.tan(this.fov / 2), a = this.W / this.H, X = (nx * 2 - 1) * t * a, Y = (1 - ny * 2) * t, d = [f[0] + r[0] * X + u[0] * Y, f[1] + r[1] * X + u[1] * Y, f[2] + r[2] * X + u[2] * Y], k = -this.eye[1] / Math.min(-.001, d[1]); return [this.eye[0] + d[0] * k, this.eye[2] + d[2] * k]; }
     project(x, y, z) { const m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15]; return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2]; }
     setCam() { const s = this.shake, e = [this.eye[0] + (Math.random() - .5) * s, this.eye[1] + (Math.random() - .5) * s, this.eye[2]]; this.vp = mul4(persp(this.fov, this.W / this.H, 1, 220), lookAt(e, [this.tgt[0] + e[0] - this.eye[0], this.tgt[1], this.tgt[2]])); }
-    /** Back the camera off until the whole map fits, then apply the player's zoom and pan. */
-    fit(hx = TUNE.mapX, hz = TUNE.mapZ) { const sh = this.shake; this.shake = 0; this.fov = .62; for (this.base = 18; this.base < 110; this.base += .5) {
-        this.aimCam(1, 0, 0);
-        this.setCam();
-        if ([[-hx, -hz], [hx, -hz], [-hx, hz + .6], [hx, hz + .6]].every(([x, z]) => { const [a, b] = this.project(x, 0, z); return a > .005 && a < .995 && b > .085 && b < .94; }))
-            break;
-    } this.shake = sh; this.view(); }
-    aimCam(z, px, pz) { const dir = norm3([0, 1.28, 1]), d = this.base / z; this.tgt = [px, 0, pz + .3]; this.eye = [px + dir[0] * d, dir[1] * d, pz + dir[2] * d + .3]; }
+    /** Bring the camera as close as it can get with the whole map still on screen, then apply the player's zoom and pan. top and bot are the parts of the screen the buttons cover. */
+    fit(top = .07, bot = .06) {
+        const sh = this.shake, hx = TUNE.viewX, hz = TUNE.viewZ;
+        let best = [1e9, 1.8, 0];
+        this.shake = 0;
+        this.slide = 0;
+        this.fov = TUNE.viewFov;
+        for (this.tilt of TUNE.viewTilt) {
+            this.mid = 0;
+            for (this.base = 30; this.base < 190; this.base += .5) {
+                for (let i = 0; i < 3; i++) {
+                    this.aimCam(1, 0, 0);
+                    this.setCam();
+                    const a = this.project(0, 0, -hz)[1], b = this.project(0, 0, hz)[1];
+                    this.mid += ((a + b) / 2 - (top + 1 - bot) / 2) * 2 * hz / (b - a);
+                }
+                this.aimCam(1, 0, 0);
+                this.setCam();
+                if ([[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].every(([x, z]) => { const [a, b] = this.project(x, 0, z); return a > 0 && a < 1 && b > top - .002 && b < 1.002 - bot; }))
+                    break;
+            }
+            if (this.base < best[0] * .985)
+                best = [this.base, this.tilt, this.mid];
+        }
+        [this.base, this.tilt, this.mid] = best;
+        this.shake = sh;
+        this.view();
+    }
+    aimCam(z, px, pz) { px += this.slide; const dir = norm3([0, this.tilt, 1]), d = this.base / z, m = this.mid / z; this.tgt = [px, 0, pz + m]; this.eye = [px + dir[0] * d, dir[1] * d, pz + dir[2] * d + m]; }
     view() { const k = 1 - 1 / this.zoom, hx = TUNE.mapX * k, hz = TUNE.mapZ * k; this.pan = [Math.max(-hx, Math.min(hx, this.pan[0])), Math.max(-hz, Math.min(hz, this.pan[1]))]; this.aimCam(this.zoom, this.pan[0], this.pan[1]); }
     use(n) { this.g.useProgram(this.prog[n].p); return this.prog[n].u; }
-    lit(u, svp) { const g = this.g, L = this.lights.slice(0, LIGHT_MAX), a = new Float32Array(LIGHT_MAX * 4), b = new Float32Array(LIGHT_MAX * 3); L.forEach((l, i) => { a.set([l.x, l.y, l.z, l.r], i * 4); b.set(l.c, i * 3); }); g.uniform4fv(u.uLP, a); g.uniform3fv(u.uLC, b); g.uniform1i(u.uLN, L.length); g.uniform3fv(u.uSun, this.sun); g.uniform3fv(u.uSunC, this.sunC); g.uniform3fv(u.uAmb, this.amb); g.uniform3fv(u.uEye, this.eye); g.uniformMatrix4fv(u.uSVP, false, svp); g.activeTexture(g.TEXTURE0 + 5); g.bindTexture(g.TEXTURE_2D, this.shT); g.uniform1i(u.uSh, 5); g.uniformMatrix4fv(u.uVP, false, this.vp); }
-    drawBat() { const g = this.g; for (const k in this.bat) {
+    lit(u, svp) { const g = this.g, L = this.lights.slice(0, LIGHT_MAX), a = new Float32Array(LIGHT_MAX * 4), b = new Float32Array(LIGHT_MAX * 3); L.forEach((l, i) => { a.set([l.x, l.y, l.z, l.r], i * 4); b.set(l.c, i * 3); }); g.uniform4fv(u.uLP, a); g.uniform3fv(u.uLC, b); g.uniform1i(u.uLN, L.length); g.uniform3fv(u.uSun, this.sun); g.uniform3fv(u.uSunC, this.sunC); g.uniform3fv(u.uAmb, this.amb); g.uniform3fv(u.uEye, this.eye); g.uniform3fv(u.uFog, this.fog); g.uniformMatrix4fv(u.uSVP, false, svp); g.activeTexture(g.TEXTURE0 + 5); g.bindTexture(g.TEXTURE_2D, this.shT); g.uniform1i(u.uSh, 5); g.uniformMatrix4fv(u.uVP, false, this.vp); }
+    drawBat(u) { const g = this.g; for (const k in this.bat) {
         const b = this.bat[k];
         if (!b.n)
             continue;
+        if (u) {
+            const live = k[0] === 'd';
+            g.uniform1f(u.uBev, k.endsWith('box') ? 1 : 0);
+            g.uniform1f(u.uRim, live ? 1.5 : .5);
+            g.uniform1f(u.uMut, live || this.clear ? 1 : .9);
+        }
         g.bindVertexArray(b.vao);
         g.drawArraysInstanced(g.TRIANGLES, 0, b.verts, b.n);
     } }
@@ -3030,7 +3449,8 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
         g.depthMask(true);
         g.disable(g.BLEND);
         g.bindFramebuffer(g.FRAMEBUFFER, this.sh);
-        g.viewport(0, 0, 2048, 2048);
+        const sm = this.clear ? 1024 : 3072;
+        g.viewport(0, 0, sm, sm);
         g.clear(g.DEPTH_BUFFER_BIT);
         g.activeTexture(g.TEXTURE0 + 5);
         g.bindTexture(g.TEXTURE_2D, null);
@@ -3039,7 +3459,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
         this.drawBat();
         g.bindFramebuffer(g.FRAMEBUFFER, this.fbo[0].f);
         g.viewport(0, 0, this.W, this.H);
-        const sk = opt.sky || [.01, .01, .025];
+        const sk = opt.sky || [.02, .006, .012];
         g.clearColor(sk[0], sk[1], sk[2], this.clear ? 0 : 1);
         g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
         if (opt.ground !== false && this.gTex.length) {
@@ -3049,12 +3469,14 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
             this.tex(1, this.gTex[1], u.uG);
             g.uniform1f(u.uTime, this.time);
             g.uniform2f(u.uHf, this.half[0], this.half[1]);
+            g.uniform1f(u.uGloss, this.gloss);
+            g.uniform1f(u.uTb, this.table ? 1 : 0);
             g.bindVertexArray(this.gVao);
             g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
         }
         u = this.use('mesh');
         this.lit(u, svp);
-        this.drawBat();
+        this.drawBat(u);
         if (this.decN) {
             g.enable(g.BLEND);
             g.blendFunc(g.ONE, g.ONE);
@@ -3093,6 +3515,7 @@ void main(){vec2 px=1./vec2(textureSize(uT,0));vec4 t=texture(uT,v);vec3 c=t.rgb
         this.tex(1, this.fbo[1].t, u.uB);
         this.tex(2, this.dep, u.uD);
         g.uniform1f(u.uSat, this.sat);
+        g.uniform1f(u.uTf, Math.tan(this.fov / 2));
         g.uniform1f(u.uA, this.clear ? 1 : 0);
         g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     }
@@ -3104,7 +3527,7 @@ const TIER_COL = ['#5cff8a', '#4ad8ff', '#4a7dff', '#b04dff', '#ff4fd8', '#ff3b4
 const SKIN = ['#6f9a5a', '#5f8f74', '#5f86a0', '#7a6aa0', '#9a5f8a', '#a05a5a', '#a0724f', '#a09a55', '#8a8a92', '#4a2a35'];
 function drawZombie(p, e, t, o = {}) {
     const s = e.size * ZS * (o.s ?? 1), run = e.k === 'runner' || e.fast, held = e.stunT > 0 || o.tip !== undefined, w = held ? 0 : Math.sin(t * (run ? 13 : 7) + e.id), gold = e.k === 'gold', g = TIER_COL[e.tier - 1] || '#ffffff', ge = gold ? '#fff3b0' : g, hit = Math.max(0, e.hurt) / .12;
-    const skin = gold ? '#ffcf3a' : e.boss ? '#3c3150' : SKIN[e.tier - 1] || SKIN[0], cloth = gold ? '#b8860b' : e.boss ? '#241a33' : '#2c2f45';
+    const skin = gold ? '#ffcf3a' : e.boss ? '#3c3150' : SKIN[e.tier - 1] || SKIN[0], cloth = gold ? '#b8860b' : e.boss ? '#241a33' : mixc(TIER_COL[e.tier - 1] || '#2c2f45', '#2c2f45', .45);
     if ((e.under || 0) > 0) {
         p.at(e.x, 0, e.z, e.yaw, s);
         for (let i = 0; i < 7; i++) {
@@ -3395,12 +3818,16 @@ function drawProp(p, k, x, z, s, yaw, th, t = 0) {
             p.put('gem', 0, 2.12, 0, .12, .16, .12, th.lamp, 1);
             break;
         case 'tree': {
-            p.box(0, .6, 0, .3, 1.2, .3, WOOD);
-            const g = th.pattern === 'ice' ? '#bfe6f5' : mixc(th.alt, '#3dff9a', .06);
-            p.box(0, 1.5, 0, 1.2, .8, 1.2, g);
-            p.box(.1, 2.1, 0, .8, .6, .8, mixc(g, WHITE, .12));
-            p.box(.35, 1.5, .62, .12, .12, .06, th.glow, 1.5);
-            p.box(-.3, 1.7, .62, .1, .1, .06, th.glow, 1.5);
+            p.put('cyl', 0, .5, 0, .3, 1, .3, '#7a5434');
+            const g = mixc(th.pattern === 'ice' ? '#d8f0f8' : mixc(th.alt, '#3f8a3a', .5), WHITE, r0 * .12);
+            if (th.pattern === 'ice' || r0 > .55)
+                for (let i = 0; i < 3; i++)
+                    p.put('pyr', 0, 1.1 + i * .5, 0, 1.5 - i * .34, .9, 1.5 - i * .34, i % 2 ? mixc(g, WHITE, .1) : g);
+            else {
+                p.put('ball', 0, 1.5, 0, 1.4, 1.2, 1.4, g);
+                p.put('ball', .35, 1.95, .1, .8, .75, .8, mixc(g, WHITE, .1));
+                p.put('ball', -.4, 1.75, .2, .7, .65, .7, mixc(g, WHITE, .06));
+            }
             break;
         }
         case 'gem':
@@ -3416,14 +3843,13 @@ function drawProp(p, k, x, z, s, yaw, th, t = 0) {
         case 'rock':
             p.box(0, .25, 0, .8, .5, .7, th.alt);
             p.box(.25, .5, .1, .4, .4, .4, mixc(th.alt, '#000000', .3));
-            p.box(0, .3, .36, .5, .06, .04, th.glow, 1.4);
             break;
         case 'pylon':
             p.put('cyl', 0, .15, 0, .6, .3, .6, DARK);
             p.box(0, 1.1, 0, .22, 2, .22, STEEL);
             for (let i = 0; i < 3; i++)
-                p.box(0, .7 + i * .5, 0, .28, .08, .28, th.glow, 1.8);
-            p.put('gem', 0, 2.4, 0, .36, .6, .36, th.glow, 2);
+                p.box(0, .7 + i * .5, 0, .28, .08, .28, th.glow, .4);
+            p.put('gem', 0, 2.4, 0, .36, .6, .36, th.glow, .5);
             break;
         case 'gear':
             p.box(0, .3, 0, .4, .6, .3, DARK);
@@ -3529,19 +3955,85 @@ function drawProp(p, k, x, z, s, yaw, th, t = 0) {
             p.put('cyl', 0, .02 + n * .15, 0, .5, .03, .5, '#f4f0ff', .25);
             break;
         }
+        case 'bush': {
+            const g = mixc(th.alt, '#3f8a3a', .45);
+            for (const [x, z, q] of [[0, 0, 1], [.42, .1, .7], [-.38, .16, .66]])
+                p.put('ball', x, q * .36, z, q, q * .85, q, mixc(g, WHITE, r0 * .12 + (q < 1 ? .06 : 0)));
+            break;
+        }
+        case 'boulder': {
+            const c = mixc(th.alt, '#8a8794', .3);
+            p.push().ry(r0 * 5);
+            p.put('gem', 0, .55, 0, 1.7, 1.6, 1.5, c);
+            p.put('gem', .8, .3, .3, .9, .9, .9, mixc(c, '#000000', .12));
+            p.put('gem', -.7, .26, .4, .8, .7, .8, mixc(c, WHITE, .08));
+            p.pop();
+            break;
+        }
+        case 'cactus': {
+            const c = mixc('#4f8a4a', WHITE, r0 * .12);
+            p.put('cyl', 0, .85, 0, .5, 1.7, .5, c);
+            p.put('ball', 0, 1.7, 0, .5, .4, .5, c);
+            for (const q of [-1, 1]) {
+                p.push().move(q * .42, .7 + (q > 0 ? .25 : 0), 0);
+                p.put('cyl', 0, .32, 0, .28, .7, .28, c);
+                p.put('ball', 0, .66, 0, .28, .24, .28, c);
+                p.box(-q * .2, 0, 0, .4, .24, .24, c);
+                p.pop();
+            }
+            p.put('gem', 0, 1.95, 0, .22, .22, .22, '#f08ab0');
+            break;
+        }
+        case 'palm': {
+            let y = 0, q = 0;
+            for (let i = 0; i < 5; i++) {
+                p.put('cyl', q, y + .24, 0, .32 - i * .02, .5, .32 - i * .02, i % 2 ? '#8a6238' : '#7a5430');
+                y += .46;
+                q += .08;
+            }
+            for (let i = 0; i < 6; i++) {
+                p.push().move(q, y + .1, 0).ry(i * 1.047).rx(.5);
+                p.box(0, 0, .55, .36, .08, 1.1, i % 2 ? '#4f9a4a' : '#5fae54');
+                p.move(0, -.14, 1.1).rx(.5);
+                p.box(0, 0, .2, .26, .07, .6, '#4a8f46');
+                p.pop();
+            }
+            for (let i = 0; i < 3; i++)
+                p.put('ball', q + Math.cos(i * 2.1) * .2, y - .08, Math.sin(i * 2.1) * .2, .24, .24, .24, '#6a4526');
+            break;
+        }
+        case 'stack': {
+            const cs = ['#b8324a', '#2f5aa8', '#2f8a5a', '#e0b04a', '#4a3a5e'], n = 2 + Math.floor(r0 * 5);
+            for (let i = 0; i < n; i++) {
+                const c = cs[(i + Math.floor(r0 * 17)) % 5];
+                p.push().move(Math.sin(i * 2.3 + x) * .08, .2 + i * .4, Math.cos(i * 1.7 + z) * .07).ry(i * .5);
+                p.put('cyl', 0, 0, 0, 2.2, .38, 2.2, c);
+                for (let j = 0; j < 8; j++) {
+                    p.push().ry(j * .7854);
+                    p.box(1.08, 0, 0, .14, .385, .34, '#efe6d6');
+                    p.pop();
+                }
+                p.put('cyl', 0, .18, 0, 1.5, .04, 1.5, mixc(c, WHITE, .2));
+                p.pop();
+            }
+            break;
+        }
+        case 'die':
+            p.push().move(0, .75, 0);
+            dieBlock(p, 1.5, r0 > .5 ? '#b8324a' : '#efe6d6', 0, r0 > .5 ? '#fff6e8' : '#2a2634');
+            p.pop();
+            break;
         case 'building': {
-            const h = 2.5 + r0 * 4.5, c = mixc(th.base, '#000000', .45);
+            const h = 1.8 + r0 * 2.6, c = mixc(th.alt, WHITE, .04 + r0 * .1);
             p.box(0, h / 2, 0, 2.2, h, 2, c);
-            p.box(0, h + .05, 0, 2.3, .12, 2.1, '#0c0b14');
-            p.box(0, h + .05, 1.06, 2.3, .12, .06, th.glow, .7);
-            p.box(.5, h + .3, -.2, .7, .5, .6, c);
+            p.box(0, h + .05, 0, 2.3, .12, 2.1, mixc(c, '#000000', .3));
+            p.box(0, h + .14, 0, 1.9, .08, 1.7, mixc(c, '#000000', .16));
+            p.box(.5, h + .36, -.2, .7, .5, .6, mixc(c, WHITE, .1));
             for (let yy = .6; yy < h - .4; yy += .6)
                 for (let i = -1; i <= 1; i++) {
-                    const on = Math.sin(yy * 31 + i * 17 + x * 5) > .25;
-                    p.box(i * .6, yy, 1.01, .3, .28, .04, on ? (i + Math.round(yy) & 1 ? th.lamp : th.glow) : '#0a0a12', on ? .28 : 0);
+                    const on = Math.sin(yy * 31 + i * 17 + x * 5) > .72;
+                    p.box(i * .6, yy, 1.01, .3, .28, .04, on ? (i + Math.round(yy) & 1 ? th.lamp : th.glow) : mixc(th.base, '#10141f', .62), on ? .16 : 0);
                 }
-            if (r0 > .5)
-                p.box(1.2, h * .6, .6, .12, 1.4, .7, '#ff3df0', .8);
             break;
         }
     }
@@ -3599,7 +4091,10 @@ function drawUnit(p, u, t, col, evo) {
     if (u.kind === 'air') {
         p.at(u.x, u.y, u.z, u.yaw, 1.5);
         p.rz(-.35);
-        planeAt(p, col, t);
+        if (u.k === 'knight')
+            flierAt(p, t, { body: '#c8954a', wing: '#f0e0c0', head: '#f8f4ea', beak: '#ffb02e', eye: '#2a1a10' });
+        else
+            planeAt(p, col, t);
         return;
     }
     if (u.kind === 'cloud') {
@@ -3608,6 +4103,17 @@ function drawUnit(p, u, t, col, evo) {
         puff(p, '#4a5070', hot);
         p.move(.1, .18, -.08);
         puff(p, '#6a7298', hot);
+        return;
+    }
+    if (u.kind === 'knight') {
+        if (u.y < -1)
+            return;
+        p.at(u.x, 0, u.z, u.yaw, 1.05);
+        const hit = u.fire > 0;
+        if (hit)
+            p.move(0, 0, .12);
+        person(p, { skin: '#d8dce8', top: '#aab4c8', legs: '#6a7286', hair: '#aab4c8', eye: '#14121a', wide: 1.15, arm: hit ? -.5 : -1.9, arm2: -.9, held: () => { p.rx(1.4); swordAt(p, .75, GOLD, .15); }, held2: () => { p.box(0, -.04, .1, .36, .46, .07, col); p.box(0, -.04, .14, .06, .36, .02, WHITE, .15); } });
+        p.box(0, 1.3, -.04, .08, .16, .34, col, .1);
         return;
     }
     p.at(u.x, u.y, u.z, u.yaw, kind === 'forge' ? .95 + u.evo * .06 : 1.15);
@@ -3686,6 +4192,34 @@ function drawUnit(p, u, t, col, evo) {
                 p.box(s * .28, -.04, .2, .08, .08, .4, '#22222c');
                 p.box(s * .28, -.04, .42, .1, .1, .03, '#ffe27a', u.fire > 0 ? 2.6 : .3);
             }
+            break;
+        case 'mimic':
+            p.box(0, 0, 0, .34, .3, .4, '#ff8ad8');
+            p.box(0, .06, .21, .26, .14, .02, '#fff0c0', .4);
+            for (const s of [-1, 1]) {
+                p.push().move(s * .18, .1, 0).rz(s * (.2 + Math.sin(t * 16) * .5));
+                p.box(s * .2, 0, 0, .36, .04, .26, '#8fe0ff');
+                p.pop();
+            }
+            p.push().move(0, 0, -.26).rz(t * 5);
+            p.box(0, 0, 0, .34, .1, .06, GOLD, .2);
+            p.pop();
+            p.put('pyr', 0, .3, 0, .2, .26, .2, '#5ad8ff');
+            break;
+        case 'knight':
+            for (let i = 0; i < 9; i++)
+                p.m[i] *= 1.5;
+            flierAt(p, t, { body: '#c0392b', wing: '#ff8a4a', head: '#d84a34', eye: '#ffe14a', horn: '#f4e8c8', tail: '#a02a20' });
+            break;
+        case 'puppet':
+            p.move(0, -.4, 0);
+            for (const s of [-1, 1])
+                p.box(s * .12, 1.5, 0, .015, .8, .015, '#f4f0e8');
+            person(p, { skin: '#e8c08a', top: col, legs: '#3a2450', hair: '#8a3a20', arm: -1.6 + Math.sin(t * 5) * .6, arm2: -1.6 - Math.sin(t * 5) * .6 });
+            break;
+        case 'school':
+            p.move(0, -.3, 0);
+            robot(p, col, t, { big: .7 });
             break;
         default:
             p.ry(t * 2);
@@ -3789,6 +4323,19 @@ function drawMover(p, m, t) {
             for (const a of [-1, 1])
                 p.box(a * .14, .24, -.78, .1, .1, .06, '#ffb02e', 2.4);
             break;
+        case 'train':
+            p.at(m.x, 0, m.z, m.yaw, 1.15);
+            trainCar(p, t, m.n, m.n ? ['#3a6ea8', '#3f8a5a', '#d89a2a'][m.n % 3] : '#c8452e');
+            break;
+        case 'puppet': {
+            const w = Math.sin(t * 8 + m.id);
+            p.at(m.x, Math.abs(w) * .08, m.z, m.yaw, 1.2);
+            person(p, { skin: '#8a7ab0', top: '#c77dff', legs: '#4a2e66', hair: '#3a2450', eye: '#ffe0ff', arm: -1.6 + w * .5, arm2: -1.6 - w * .5 });
+            for (const s of [-1, 1])
+                p.box(s * .2, 1.7, 0, .02, 1.3, .02, '#f0e0ff', .3);
+            p.box(0, 2.34, 0, .56, .06, .08, '#8a5a2c');
+            break;
+        }
         case 'roller':
             p.at(m.x, 0, m.z, m.yaw, 1.35);
             p.push().move(0, .55, .8).rx(t * 5);
@@ -3817,7 +4364,7 @@ function drawMover(p, m, t) {
 }
 /** What lies on the road: pools, spikes, walls and power-ups. */
 function drawZone(p, z, t) {
-    const k = z.k, fade = z.T < 900 ? Math.min(1, z.t * 1.6, (z.T - z.t) * 5 + .2) : 1, col = k === 'venom' ? '#9dff3c' : k === 'tide' ? '#3f8cff' : k === 'chrono' ? '#5affea' : k === 'light' ? '#fff3b0' : k === 'thorn' ? '#5aff6a' : k === 'swarm' ? '#ffb83a' : k === 'prism' ? '#ffb02e' : '#ff5a1a';
+    const k = z.k, fade = z.T < 900 ? Math.min(1, z.t * 1.6, (z.T - z.t) * 5 + .2) : 1, col = k === 'bubble' ? '#8fd8ff' : k === 'venom' ? '#9dff3c' : k === 'tide' ? '#3f8cff' : k === 'chrono' ? '#5affea' : k === 'light' ? '#fff3b0' : k === 'thorn' ? '#5aff6a' : k === 'swarm' ? '#ffb83a' : k === 'prism' ? '#ffb02e' : '#ff5a1a';
     switch (z.kind) {
         case 'pool': {
             const r = z.r * fade;
@@ -3857,7 +4404,7 @@ function drawZone(p, z, t) {
                     p.pop();
                 }
             else {
-                const water = k === 'venom' || k === 'swarm';
+                const water = k === 'venom' || k === 'bubble' || k === 'swarm';
                 p.put('cyl', 0, .025, 0, r * 2, .04, r * 2, water ? mixc(col, '#203010', .5) : '#3a1410', .1);
                 p.put('cyl', 0, .05, 0, r * 1.5, .03, r * 1.5, col, water ? .45 : .9);
                 for (let i = 0; i < 6; i++) {
@@ -3937,6 +4484,9 @@ function drawZone(p, z, t) {
             else if (k === 'prism')
                 for (let i = -2; i <= 2; i++)
                     p.box(i * .56, .7, 0, .5, 1.3, .08, i % 2 ? '#d8e8ff' : '#e8d0ff', .5);
+            else if (k === 'magnet')
+                for (let i = -2; i <= 2; i++)
+                    p.box(i * .56, .7, 0, .5, 1.3, .08, i % 2 ? '#8fe0ff' : '#5ab8ff', .4);
             else if (k === 'forge' || k === 'power') {
                 for (const s of [-1, 1])
                     p.box(s * 1.4, .7, 0, .3, 1.4, .4, '#4a4a5c');
@@ -4142,6 +4692,14 @@ function drawShot(p, s, t) {
         case 'plasma':
             p.box(0, 0, 0, .12, .12, .46, '#ff6a9a', 1.8);
             break;
+        case 'bubble':
+            p.put('ball', 0, 0, 0, .44, .44, .44, '#bfeaff', .4);
+            p.box(.1, .12, .12, .09, .09, .06, WHITE, .8);
+            break;
+        case 'bandit':
+            p.ry(t * 12);
+            coinUp(p, .4);
+            break;
         default:
             p.rx(t * 9);
             p.put('gem', 0, 0, 0, .26, .26, .26, c, 1.5);
@@ -4228,6 +4786,86 @@ function wingPair(p, col, t, n, len, em = .25) { for (const s of [-1, 1]) {
         p.box(s * (len * .5 + i * .03), .02 + i * .15, -i * .02, len - i * .05, .13, .06, col, em + i * .05);
     p.pop();
 } }
+/** A chest with teeth; o is how far its lid is open. */
+function chestAt(p, o, wood, trim, eye, t) {
+    p.box(0, .26, 0, .96, .5, .66, wood);
+    p.box(0, .5, 0, 1, .06, .7, trim, .1);
+    for (const s of [-1, 1])
+        p.box(s * .4, .26, 0, .12, .54, .7, trim, .1);
+    p.box(0, .53, .02, .8, .04, .54, '#5a1424');
+    p.push().move(0, .56, .2).rx(.2 + Math.sin(t * 3) * .1);
+    p.box(0, 0, .22, .3, .06, .56, '#ff6a8a');
+    p.pop();
+    for (let i = -3; i <= 3; i++)
+        p.put('pyr', i * .125, .62, .31, .11, .18, .08, WHITE);
+    p.push().move(0, .56, -.33).rx(-o);
+    p.box(0, .15, .33, .98, .26, .68, mixc(wood, WHITE, .08));
+    p.box(0, .31, .33, .84, .1, .54, wood);
+    for (const s of [-1, 1])
+        p.box(s * .4, .18, .33, .12, .32, .72, trim, .1);
+    p.box(0, .05, .67, 1, .09, .05, trim, .1);
+    for (let i = -3; i <= 3; i++)
+        p.put('pyr', i * .125, -.06, .6, .11, -.18, .08, WHITE);
+    for (const s of [-1, 1]) {
+        p.box(s * .22, .42, .5, .25, .24, .18, WHITE);
+        p.box(s * .22, .41, .6, .11, .14, .03, eye);
+    }
+    p.pop();
+}
+/** A knight's helmet and shoulders. */
+function helmAt(p, col, plume) { p.box(0, 0, 0, .5, .3, .34, col); for (const s of [-1, 1])
+    p.box(s * .3, .06, 0, .2, .22, .32, mixc(col, BLACK, .2)); p.box(0, .34, 0, .36, .36, .36, mixc(col, WHITE, .25)); p.box(0, .35, .18, .28, .07, .03, '#14121a'); p.box(0, .26, .19, .05, .2, .03, mixc(col, BLACK, .3)); p.box(0, .58, -.05, .09, .16, .36, plume, .1); }
+/** One car of a train, facing +z. n 0 is the engine, the rest are carriages. */
+function trainCar(p, t, n, col, sleek = false) {
+    p.box(0, .17, 0, .48, .12, 1.1, '#2c2834');
+    for (const s of [-1, 1])
+        for (const z of [-.36, 0, .36]) {
+            p.push().move(s * .27, .15, z).rz(1.5708);
+            p.put('cyl', 0, 0, 0, .28, .09, .28, '#1c1a24');
+            p.put('cyl', 0, -s * .05, 0, .12, .03, .12, GOLD, .15);
+            p.pop();
+        }
+    if (n) {
+        p.box(0, .48, 0, .58, .48, 1.04, col);
+        p.box(0, .32, 0, .6, .06, 1.06, GOLD, .1);
+        p.box(0, .75, 0, .64, .08, 1.1, mixc(col, BLACK, .35));
+        for (const s of [-1, 1])
+            for (const z of [-.32, 0, .32])
+                p.box(s * .295, .54, z, .02, .2, .22, '#ffe9a8', .4);
+        return;
+    }
+    if (sleek) {
+        p.box(0, .46, -.16, .58, .5, .8, col);
+        p.push().move(0, .42, .22).rx(1.5708);
+        p.put('pyr', 0, .34, 0, .58, .68, .5, col);
+        p.pop();
+        p.box(0, .62, .2, .46, .14, .14, '#8fe0ff', .3);
+        p.box(0, .34, -.16, .6, .07, .82, '#3a8ae0', .15);
+        for (const s of [-1, 1])
+            p.box(s * .295, .56, -.2, .02, .14, .6, '#8fe0ff', .3);
+        p.box(0, .3, .74, .14, .1, .06, '#fff6c8', .9);
+        return;
+    }
+    p.push().move(0, .5, .16).rx(1.5708);
+    p.put('cyl', 0, 0, 0, .5, .84, .5, col);
+    for (const y of [-.2, .1, .4])
+        p.put('cyl', 0, y, 0, .53, .05, .53, GOLD, .1);
+    p.put('cyl', 0, .44, 0, .4, .06, .4, '#2c2834');
+    p.pop();
+    p.box(0, .62, -.38, .58, .66, .42, mixc(col, BLACK, .2));
+    p.box(0, .98, -.38, .7, .08, .56, '#2c2834');
+    for (const s of [-1, 1])
+        p.box(s * .295, .74, -.38, .02, .22, .24, '#ffe9a8', .4);
+    p.put('cyl', 0, .88, .38, .18, .34, .18, '#2c2834');
+    p.put('cyl', 0, 1.06, .38, .3, .1, .3, '#2c2834');
+    p.put('cyl', 0, .82, .04, .18, .16, .18, GOLD, .15);
+    p.box(0, .74, .56, .14, .14, .08, '#fff6c8', .9);
+    p.put('pyr', 0, .2, .62, .5, .28, .34, '#c03a2a');
+    for (let i = 0; i < 3; i++) {
+        const q = (t * .8 + i / 3) % 1, w = .14 + q * .2;
+        p.put('ball', 0, 1.16 + q * .6, .38 - q * .6, w, w, w, '#eceaf0');
+    }
+}
 /** The main figure. v is 0 before evolving, 1 on the first path, 2 on the second. */
 function figure(p, k, v, L) {
     const { t, f, yaw, c, hi, n } = L, bob = Math.sin(t * 2.2 + p.p[0]) * .06, rec = f > 0 ? -.12 : 0;
@@ -5351,6 +5989,373 @@ function figure(p, k, v, L) {
             }
             break;
         }
+        // ---- mimic
+        case 'mimic0':
+            p.ry(yaw);
+            chestAt(p, f > 0 ? 1.1 : .45 + Math.sin(t * 2.4) * .1, '#8a4f24', '#e0b04a', BLACK, t);
+            break;
+        case 'mimic1':
+            p.ry(yaw);
+            chestAt(p, f > 0 ? 1.15 : .55 + Math.sin(t * 2.4) * .08, '#d89a2a', '#fff0b0', '#7a1c1c', t);
+            B(0, .6, -.06, .7, .14, .36, GOLD, .2);
+            for (const [x, z, h] of [[-.58, .3, 3], [.6, .26, 5], [.52, -.3, 2]]) {
+                p.push().move(x, 0, z);
+                coinStack(p, h);
+                p.pop();
+            }
+            G(-.2, .74, -.02, .16, .2, '#ff4a6a', .3);
+            G(.16, .76, -.1, .16, .2, '#5ad8ff', .3);
+            break;
+        case 'mimic2':
+            p.ry(yaw);
+            p.move(0, .16 + Math.abs(Math.sin(t * 5)) * .05, 0);
+            for (const s of [-1, 1])
+                for (const z of [-.22, .22]) {
+                    B(s * .4, -.04, z, .17, .26, .17, '#5a1828');
+                    Y(s * .4, -.08, z + .13, .1, .14, WHITE);
+                }
+            chestAt(p, f > 0 ? 1.3 : .75 + Math.sin(t * 5) * .12, '#a8283c', '#4a1828', '#ff2a2a', t);
+            for (let i = -1; i <= 1; i++)
+                Y(i * .3, 1.02, -.44, .16, .36, '#4a1828');
+            break;
+        // ---- bubble
+        case 'bubble0':
+            C(.24, .96, .44, '#f2ede4');
+            C(.46, 1.06, .07, WHITE);
+            C(.47, .88, .06, '#7fcdf0', .1);
+            for (const a of [.4, 2.4, 4.4])
+                p.put('ball', Math.cos(a) * .3, .52, Math.sin(a) * .3, .3, .24, .3, WHITE);
+            for (const a of [.8, 2.4, 3.9, 5.5])
+                B(Math.cos(a) * .42, .04, Math.sin(a) * .42, .12, .1, .12, GOLD, .1);
+            p.push().ry(yaw).move(0, .5, .12).rx(f > 0 ? .8 : .3);
+            B(0, .3, 0, .07, .62, .07, '#ff7ab0');
+            p.move(0, .84, 0);
+            for (let i = 0; i < 10; i++) {
+                p.push().rz(i * .628);
+                B(0, .24, 0, .17, .07, .07, '#ff7ab0');
+                p.pop();
+            }
+            p.pop();
+            for (let i = 0; i < 4; i++) {
+                const q = (t * .35 + i / 4) % 1, w = .12 + q * .16;
+                p.put('ball', Math.sin(i * 2.4 + q * 3) * .36, .6 + q, Math.cos(i * 2.4 + q * 3) * .36, w, w, w, '#c8ecff', .3);
+            }
+            break;
+        case 'bubble1':
+            C(.2, .92, .4, '#f4a8cc');
+            C(.45, .8, .12, WHITE);
+            C(.72, .64, .42, '#a8dcf4');
+            C(.98, .56, .1, WHITE);
+            C(1.14, .42, .22, '#f4a8cc');
+            p.put('ball', 0, 1.36, 0, .4, .4, .4, '#c8ecff', .25);
+            p.ry(yaw);
+            for (const s of [-1, 1]) {
+                p.push().move(s * .32, .76, .16 + rec).rx(1.5708);
+                C(.1, .2, .4, '#d878a8');
+                C(.32, .3, .08, GOLD, .15);
+                p.pop();
+                p.put('ball', s * .32, .76, .58, .22, .22, .22, '#c8ecff', .3);
+            }
+            break;
+        case 'bubble2': {
+            p.ry(yaw);
+            C(.1, .7, .2, '#2a5a7a');
+            p.move(0, .72 + bob, 0);
+            const w = f > 0 ? 1.06 : .92;
+            p.put('ball', 0, 0, 0, w, w * .92, w, '#ffa04a');
+            p.put('ball', 0, -.1, .06, w * .86, w * .74, w * .9, '#fff0d0');
+            for (let i = 0; i < 12; i++) {
+                p.push().ry(i * 2.4).rz(.5 - (i % 4) * .4).move(w * .48, 0, 0).rz(-1.5708);
+                Y(0, .06, 0, .1, .2, '#e0782a');
+                p.pop();
+            }
+            for (const s of [-1, 1]) {
+                B(s * .26, .2, .34, .2, .2, .12, WHITE);
+                B(s * .26, .2, .41, .09, .12, .03, BLACK);
+                p.push().move(s * .5, -.04, 0).rz(s * (.3 + Math.sin(t * 6) * .3));
+                B(s * .12, 0, 0, .28, .08, .24, '#ff7a3a');
+                p.pop();
+            }
+            p.push().move(0, -.06, .46).rx(1.5708);
+            C(0, .26, .12, '#e0783a');
+            C(.06, .16, .04, '#5a1c10');
+            p.pop();
+            break;
+        }
+        // ---- bandit
+        case 'bandit0':
+        case 'bandit1':
+        case 'bandit2': {
+            p.ry(yaw);
+            const gold = v === 1, body = gold ? '#d89a2a' : v === 2 ? '#7a2a9a' : '#b82a50', dark = gold ? '#8a5a14' : v === 2 ? '#3f1458' : '#6a1430';
+            B(0, .1, 0, .98, .2, .68, dark);
+            B(0, .66, -.08, .86, 1, .56, body);
+            B(0, .74, .2, .74, .46, .06, '#fff6e0', .1);
+            for (let i = -1; i <= 1; i++) {
+                const go = f > 0 ? Math.floor(t * 14) + i + 2 : Math.floor(t * .4);
+                B(i * .23, .74, .24, .2, .4, .03, WHITE, .15);
+                G(i * .23, .74, .28, .15, .18, ['#ff4a5a', '#ffd24a', '#7a5aff', '#3fbf6a'][go * (f > 0 ? i + 3 : 1) % 4], .3);
+            }
+            B(0, .74, .27, .76, .025, .02, '#ff3a4a', .4);
+            B(0, .38, .24, .6, .1, .12, dark);
+            if (gold) {
+                C(1.2, .86, .1, '#ffe27a', .1, 0, -.08);
+                p.put('ball', 0, 1.24, -.08, .76, .56, .6, GOLD, .15);
+                p.put('ball', 0, 1.56, -.08, .18, .18, .18, '#ff4a5a', .4);
+            }
+            else {
+                B(0, 1.24, -.08, .96, .2, .66, GOLD, .1);
+                for (let i = -2; i <= 2; i++)
+                    B(i * .18, 1.24, .26, .1, .1, .04, Math.sin(t * 6 + i * 2) > 0 ? '#fff3c0' : '#ff8aa0', .7);
+            }
+            if (v === 2)
+                for (const s of [-1, 1]) {
+                    p.push().move(s * .3, 1.02, .3 + rec).rx(1.5708);
+                    C(.1, .2, .5, '#3a3648');
+                    C(.34, .26, .08, GOLD, .15);
+                    p.pop();
+                }
+            p.push().move(.52, .62, 0).rx(f > 0 ? 1.1 : -.3);
+            B(0, .22, 0, .07, .46, .07, '#c8ccd8');
+            p.put('ball', 0, .5, 0, .2, .2, .2, gold ? '#fff0b0' : '#ff3a4a', .2);
+            p.pop();
+            break;
+        }
+        // ---- magnet
+        case 'magnet0':
+            C(.14, .72, .28, '#5a586c');
+            C(.42, .26, .36, '#7a788e');
+            p.move(0, .82 + bob, 0).ry(yaw);
+            for (const s of [-1, 1]) {
+                B(s * .32, 0, .08, .24, .28, .56, '#e0483c');
+                B(s * .32, 0, .46, .26, .3, .22, '#f0f2f6');
+                B(s * .22, 0, -.24, .26, .28, .24, '#e0483c');
+            }
+            B(0, 0, -.32, .4, .28, .24, '#e0483c');
+            if (f > 0)
+                for (let i = 0; i < 2; i++)
+                    p.line(p.w(-.32, 0, .6), p.w(.32, Math.sin(t * 50 + i) * .2, .6 + i * .1), .05, '#9fe8ff', 1.4);
+            break;
+        case 'magnet1':
+            C(.14, .8, .28, '#4a4460');
+            for (const s of [-1, 1]) {
+                B(s * .56, .5, 0, .14, .8, .2, '#6a6484');
+                B(s * .56, .92, 0, .2, .1, .26, c, .3);
+            }
+            p.move(0, .86 + bob, 0).ry(yaw);
+            p.push().rx(t * .9).rz(.5);
+            for (let i = 0; i < 16; i++) {
+                p.push().rz(i * .3927);
+                B(0, .46, 0, .19, .1, .14, i % 8 < 4 ? '#e0483c' : '#4a8ae0');
+                p.pop();
+            }
+            p.pop();
+            p.put('ball', 0, 0, 0, .4, .4, .4, '#2a2438');
+            p.put('ball', 0, 0, 0, .28, .44, .28, c, .5);
+            break;
+        case 'magnet2':
+            p.ry(yaw);
+            B(0, .16, -.1, .8, .32, .8, '#e0a83a');
+            B(0, .5, -.26, .5, .44, .44, '#e8b84a');
+            B(0, .56, -.02, .36, .2, .04, '#8fe0ff', .3);
+            B(.26, .9, -.3, .14, 1.1, .14, '#8a6a20');
+            p.push().move(.26, 1.4, -.3).ry(-.35);
+            B(0, 0, .42, .12, .12, 1, '#e0a83a');
+            p.pop();
+            B(-.06, 1.2, .52, .03, .36, .03, '#3a3648');
+            C(.94, .5, .18, '#c9822e', .1, -.06, .52);
+            for (let i = 0; i < 3; i++)
+                C(.88 + i * .07, .54, .03, '#ffb45a', .1, -.06, .52);
+            C(.8, .58, .1, '#7a788e', 0, -.06, .52);
+            if (f > 0)
+                for (let i = 0; i < 3; i++)
+                    p.line(p.w(-.06, .78, .52), p.w(-.06 + Math.sin(i * 2 + t * 40) * .4, .1, .52 + Math.cos(i * 2 + t * 30) * .3), .05, '#9fe8ff', 1.4);
+            break;
+        // ---- knight
+        case 'knight0':
+            C(.22, .96, .44, '#8f8b98');
+            C(.56, .86, .26, '#a19dab');
+            C(.74, 1, .12, '#b4b0be');
+            around(p, 6, .42, 0, .88, () => p.box(0, 0, 0, .2, .2, .18, '#b4b0be'));
+            p.ry(yaw);
+            B(0, .26, .45, .3, .46, .1, '#5a3418');
+            B(0, .5, .44, .38, .08, .1, GOLD, .15);
+            p.push().move(0, .96, 0);
+            helmAt(p, '#c8d0e0', '#e0483c');
+            p.pop();
+            p.push().move(.42, .8, .16).rx(f > 0 ? 1 : .15);
+            swordAt(p, .8, GOLD, .2);
+            p.pop();
+            break;
+        case 'knight1':
+            p.ry(yaw);
+            for (const s of [-1, 1]) {
+                C(.5, .44, 1, '#8f8b98', 0, s * .44, -.16);
+                C(1.04, .52, .12, '#b4b0be', 0, s * .44, -.16);
+                Y(s * .44, 1.3, -.16, .48, .42, c);
+            }
+            B(0, .56, -.18, .5, 1.1, .2, '#a19dab');
+            B(0, .42, -.06, .42, .8, .06, '#3a2c22');
+            for (let i = -1; i <= 1; i++)
+                B(i * .13, .42, -.02, .04, .8, .04, '#8a8aa0');
+            for (const s of [-1, 0, 1]) {
+                p.push().move(s * .36, .34, .36 - Math.abs(s) * .08).ry(s * .3);
+                B(0, .04, 0, .3, .44, .07, c);
+                Y(0, -.24, 0, .3, -.16, c);
+                B(0, .06, .04, .05, .4, .02, WHITE, .2);
+                B(0, .1, .04, .22, .05, .02, WHITE, .2);
+                p.pop();
+            }
+            break;
+        case 'knight2':
+            C(.07, .96, .14, '#5a2030');
+            C(.16, .8, .05, GOLD, .15);
+            p.ry(yaw);
+            p.move(0, .18, 0);
+            person(p, { skin: '#d8dce8', top: '#c8d0e0', legs: '#7a8296', hair: '#c8d0e0', wide: 1.25, arm: f > 0 ? -2.6 : -1.5, arm2: -.6, eye: '#14121a', held: () => { p.rx(1.4); swordAt(p, 1, GOLD, .25); }, held2: () => { p.box(0, -.06, .1, .4, .5, .07, c); p.box(0, -.06, .14, .07, .4, .02, GOLD, .2); } });
+            around(p, 5, .2, 0, 1.28, () => p.box(0, 0, 0, .06, .18, .1, GOLD, .3));
+            B(0, .62, -.24, .52, .8, .06, '#a8243a');
+            break;
+        // ---- puppet
+        case 'puppet0':
+            p.ry(yaw);
+            B(0, .1, 0, 1.12, .2, .8, '#6a4020');
+            B(0, .21, 0, 1.04, .04, .72, '#8a5a2c');
+            B(0, .74, -.32, 1, 1.06, .08, '#3a2450');
+            for (const s of [-1, 1])
+                for (let i = 0; i < 3; i++)
+                    B(s * (.5 - i * .07), .72, -.2 + i * .12, .1, 1 - i * .06, .12, i % 2 ? '#a8326a' : '#c03a7a');
+            B(0, 1.28, -.04, 1.16, .22, .66, '#c03a7a');
+            for (let i = -2; i <= 2; i++)
+                Y(i * .22, 1.13, .26, .22, -.16, GOLD, .15);
+            p.push().move(Math.sin(t * 2.2) * .12, .24 + Math.abs(Math.sin(t * 4)) * .06, .06).ry(Math.sin(t * 1.6) * .5);
+            for (const s of [-.1, .1])
+                p.box(s, .66, 0, .015, .7, .015, '#f4f0e8');
+            for (let i = 0; i < 9; i++)
+                p.m[i] *= .52;
+            person(p, { skin: '#e8c08a', top: c, legs: '#3a5aa0', hair: '#8a3a20', arm: -1.6 + Math.sin(t * 4) * .8, arm2: -1.6 - Math.sin(t * 4) * .8 });
+            p.pop();
+            break;
+        case 'puppet1':
+            p.ry(yaw);
+            C(.1, .86, .2, '#4a2e66');
+            C(.22, .7, .05, GOLD, .15);
+            p.push().move(0, 1.66 + bob * .5, -.06).ry(.785);
+            B(0, 0, 0, .96, .08, .12, '#9a6630');
+            B(0, 0, 0, .12, .08, .96, '#9a6630');
+            p.pop();
+            for (const s of [-1, 1]) {
+                B(s * .34, 1.24, .06, .02, .8, .02, '#f4f0e8');
+                B(s * .12, 1.3, -.06, .02, .7, .02, '#f4f0e8');
+                p.push().move(s * .42, .74 + Math.sin(t * 2 + s) * .08, .2).rx(f > 0 ? -.7 : 0);
+                B(0, 0, 0, .3, .26, .18, '#f4f0e8');
+                for (let i = 0; i < 4; i++)
+                    B(-.12 + i * .08, -.2, .03, .06, .2, .09, '#f4f0e8');
+                B(-s * .18, .02, .06, .08, .18, .08, '#f4f0e8');
+                B(0, .18, 0, .34, .1, .22, c, .1);
+                p.pop();
+            }
+            p.push().move(0, .62, -.06);
+            B(0, -.2, 0, .44, .4, .3, c);
+            B(0, .24, 0, .46, .44, .4, '#e8c08a');
+            B(0, .5, -.02, .5, .14, .44, '#7a2a1c');
+            for (const s of [-1, 1]) {
+                B(s * .11, .3, .2, .09, .11, .03, BLACK);
+                B(s * .13, .12, .2, .02, .16, .03, '#7a4a24');
+            }
+            B(0, .1 + (f > 0 ? -.04 : 0), .2, .22, .1, .04, '#c89a60');
+            p.pop();
+            break;
+        case 'puppet2':
+            p.ry(yaw);
+            C(.08, .8, .16, '#2a1838');
+            p.move(0, .16 + Math.abs(bob), 0);
+            person(p, { skin: '#e0d0ea', top: '#3a2450', legs: '#241434', hair: '#c0285a', eye: c, arm: f > 0 ? -.4 : -1.9, arm2: f > 0 ? -.4 : -1.2, held: () => { p.rx(1.4); swordAt(p, .66, c, .2); }, held2: () => { p.rx(1.4); swordAt(p, .66, c, .2); } });
+            B(0, .56, .16, .05, .3, .03, '#f4f0e8');
+            for (const s of [-1, 1])
+                B(s * .2, 1.6, 0, .02, .9, .02, '#f4f0e8');
+            B(0, 2.04, 0, .6, .07, .09, '#9a6630');
+            break;
+        // ---- train
+        case 'train0':
+        case 'train1':
+        case 'train2': {
+            p.ry(yaw);
+            B(0, .05, 0, .96, .1, 1.4, '#8a7a5e');
+            for (let i = -2; i <= 2; i++)
+                B(0, .11, i * .28, .84, .05, .13, '#6a4420');
+            for (const s of [-1, 1])
+                B(s * .24, .15, 0, .06, .06, 1.44, '#a8a8b4');
+            p.move(0, .16, f > 0 ? .12 : 0);
+            const sc = v === 1 ? .66 : .94;
+            if (v === 1) {
+                p.push().move(0, 0, -.42);
+                for (let i = 0; i < 9; i++)
+                    p.m[i] *= sc;
+                trainCar(p, t, 1, '#3a6ea8');
+                p.pop();
+                p.move(0, 0, .36);
+            }
+            for (let i = 0; i < 9; i++)
+                p.m[i] *= sc;
+            trainCar(p, t, 0, v === 2 ? '#e8ecf4' : '#c8452e', v === 2);
+            break;
+        }
+        // ---- school
+        case 'school0':
+            C(.04, 1.3, .08, '#7a9a5a');
+            B(0, .46, -.04, 1.04, .76, .74, '#c05a40');
+            B(0, .1, -.04, 1.1, .08, .8, '#e8e0d0');
+            for (let i = 0; i < 4; i++)
+                B(0, .86 + i * .1, -.04, 1.16, .1, .86 - i * .2, i % 2 ? '#4a5a70' : '#54667e');
+            B(0, 1.22, .1, .34, .56, .34, '#e8e0d0');
+            Y(0, 1.64, .1, .48, .34, '#4a5a70');
+            p.push().move(0, 1.28, .28).rx(1.5708);
+            C(0, .26, .03, WHITE, .15);
+            p.pop();
+            B(0, 1.32, .3, .025, .1, .02, BLACK);
+            B(.03, 1.28, .3, .08, .025, .02, BLACK);
+            B(0, .34, .34, .24, .46, .04, '#5a3418');
+            for (const s of [-1, 1])
+                for (const y of [.36, .62])
+                    B(s * .33, y, .335, .18, .18, .03, '#ffe9a8', .4);
+            p.put('ball', 0, 1.5, .3, .14, .14, .14, GOLD, .2);
+            break;
+        case 'school1':
+            B(0, .06, 0, 1.16, .12, .9, '#e8e0d0');
+            B(0, .16, 0, 1.04, .08, .8, '#d8d0c0');
+            B(0, .56, -.16, .9, .72, .44, '#c8b8a0');
+            for (let i = -2; i <= 2; i++)
+                C(.56, .13, .74, WHITE, 0, i * .22, .24);
+            B(0, .98, .02, 1.14, .12, .84, '#e8e0d0');
+            for (let i = 0; i < 3; i++)
+                B(0, 1.08 + i * .09, .02, 1 - i * .32, .1, .8 - i * .06, '#d8d0c0');
+            B(0, .44, .07, .24, .5, .04, '#5a3418');
+            p.move(0, 1.62 + bob, 0).ry(t * .7).rx(-.35);
+            for (const s of [-1, 1]) {
+                p.push().rz(s * .3);
+                B(s * .2, 0, 0, .4, .05, .46, c);
+                B(s * .2, .04, 0, .36, .04, .42, '#fff8e8', .15);
+                p.pop();
+            }
+            break;
+        case 'school2':
+            C(.04, 1.3, .08, '#9a8a5a');
+            p.push().move(-.22, 0, -.2);
+            p.put('pyr', 0, .42, 0, .8, .84, .8, '#6a7a4a');
+            B(0, .24, .3, .2, .44, .1, '#3a4426');
+            p.pop();
+            p.push().move(.34, 0, .22);
+            B(0, .4, 0, .1, .8, .1, WOOD);
+            B(0, .62, 0, .56, .1, .1, WOOD);
+            p.put('cyl', 0, .5, 0, .34, .44, .34, '#d8b878');
+            p.put('ball', 0, .9, 0, .32, .32, .32, '#e0c48a');
+            B(0, .5, .17, .16, .16, .04, '#e0483c');
+            p.pop();
+            B(-.5, .7, .3, .06, 1.4, .06, WOOD);
+            for (let i = 0; i < 3; i++)
+                B(-.36 + i * .16, 1.22 + Math.sin(t * 4 + i) * .03, .3, .17, .3, .04, c, .1);
+            break;
         // ---- heroes
         case 'ace0':
         case 'ace1':
@@ -5458,6 +6463,44 @@ function figure(p, k, v, L) {
             for (const s of [-1, 1])
                 B(s * .14, .68, .15, .07, .3, .03, '#fff0a0', .9);
             B(0, .88, .17, .28, .12, .06, '#3a2416');
+            break;
+        }
+        case 'duke0':
+        case 'duke1':
+        case 'duke2':
+        case 'duke3': {
+            p.ry(yaw);
+            const coat = ['#6b4a30', '#7a5a2c', '#6a2a26', '#e6dcc4'][v], hat = ['#4a3222', '#3a2c20', '#2a1a1a', '#f2ead6'][v], gun = () => { p.box(0, -.14, .04, .07, .16, .1, '#5a3a22'); p.box(0, -.26, .04, .06, .34, .07, '#b8bcc8'); p.box(0, -.2, .06, .11, .12, .11, '#8a8f9c'); };
+            person(p, { skin: '#d8a880', top: coat, legs: ['#33405a', '#33405a', '#22222c', '#8a744a'][v], hair: '#5a3a22', arm: f > 0 ? -1.9 : -1.45, arm2: v ? (f > 0 ? -1.9 : -1.45) : -.3, held: gun, held2: v ? gun : undefined });
+            B(0, .62, .15, .16, .4, .02, '#e8dcc0');
+            B(0, .84, .16, .3, .12, .06, ['#b8403a', '#c8902c', '#d9705a', '#b8403a'][v]);
+            B(.16, .68, .16, .08, .08, .02, GOLD, .3);
+            for (const s of [-1, 1])
+                B(s * .17, .3, .02, .18, .36, .34, coat);
+            C(1.16, .74, .05, hat);
+            for (const s of [-1, 1])
+                B(s * .33, 1.2, 0, .06, .08, .4, hat);
+            B(0, 1.28, 0, .36, .22, .34, hat);
+            B(0, 1.2, 0, .38, .06, .36, GOLD, .15);
+            break;
+        }
+        case 'olive0':
+        case 'olive1':
+        case 'olive2':
+        case 'olive3': {
+            p.ry(yaw);
+            const vest = ['#4a6a34', '#2f6a70', '#8a3a5c', '#3a3a4a'][v], apron = ['#2a3a24', '#1c3c40', '#4a1c30', '#8a6a24'][v];
+            person(p, { skin: '#c8926a', top: '#f0ece0', legs: '#24262e', hair: ['#7a3a20', '#7a3a20', '#3a1c14', '#e8c878'][v], arm: f > 0 ? -2.4 : -1.5 + Math.sin(t * 6) * .25, arm2: -.9, held: () => { p.box(0, -.16, .04, .16, .26, .16, '#c4c8d2', .05); p.box(0, -.33, .04, .12, .1, .12, '#9aa0ae'); }, held2: () => { p.box(0, -.14, .06, .06, .14, .06, '#dfe8ea'); p.put('pyr', 0, -.28, .06, .22, -.16, .22, c, .25); } });
+            B(0, .64, .15, .34, .34, .04, vest);
+            B(0, .64, -.15, .34, .34, .04, vest);
+            B(0, .86, .18, .16, .07, .04, '#b8403a');
+            B(0, .34, .17, .36, .3, .03, apron);
+            B(0, 1.28, -.16, .2, .2, .2, ['#7a3a20', '#7a3a20', '#3a1c14', '#e8c878'][v]);
+            for (let i = -1; i <= 1; i++) {
+                p.put('cyl', i * .2, .12, .46, .12, .24, .12, ['#8ac0c8', '#9fc46a', '#d98ab0'][i + 1], .12);
+                p.put('cyl', i * .2, .28, .46, .05, .12, .05, '#d8d4c8');
+            }
+            B(0, .02, .46, .72, .05, .22, '#5a3a22');
             break;
         }
     }
@@ -5696,18 +6739,19 @@ function drawTower(p, k, evo, x, z, yaw, t, f, s = 1, y0 = 0, A) {
             p.m[6 + i] *= A.w;
         }
     }
-    p.put('cyl', 0, .1, 0, 1.25 * w, .2, 1.25 * w, DARK);
-    p.put('cyl', 0, .215, 0, 1.1 * w, .04, 1.1 * w, c, .4);
-    p.put('cyl', 0, .24 + H / 2, 0, .84, H, .84, k === 'light' ? '#8d8676' : k === 'earth' ? '#54402a' : mixc('#2c2a3a', c0, .08));
-    p.put('cyl', 0, .24 + H, 0, 1.02, .14, 1.02, STEEL);
-    p.put('cyl', 0, .325 + H, 0, .88, .04, .88, c, .3);
+    p.put('cyl', 0, .11, 0, 1.28 * w, .22, 1.28 * w, mixc(c0, '#2a2438', .3));
+    around(p, 8, .61 * w, 0, .11, () => p.box(0, 0, 0, .12, .225, .2, '#f4efe4'));
+    p.put('cyl', 0, .235, 0, 1.0 * w, .03, 1.0 * w, mixc(c, WHITE, .1), .04);
+    p.put('cyl', 0, .24 + H / 2, 0, .86, H, .86, k === 'light' ? '#b8ae98' : k === 'earth' ? '#7a5c3a' : mixc('#6a6478', c0, .18));
+    p.put('cyl', 0, .24 + H, 0, 1.06, .14, 1.06, '#d8d0c8');
+    p.put('cyl', 0, .32 + H, 0, .9, .05, .9, mixc(c, WHITE, .08), .04);
     if (n >= 1)
-        around(p, 8, .5, 0, .25 + H, i => p.box(0, 0, 0, .05, .08, .14, i % 2 ? c : c0, .9));
+        around(p, 8, .5, 0, .25 + H, i => p.box(0, 0, 0, .05, .08, .14, i % 2 ? c : c0, .35));
     if (n >= 2)
-        around(p, 4, .58, .785, 0, () => { p.box(0, .4, 0, .2, .8, .2, DARK); p.box(0, .82, 0, .26, .08, .26, STEEL); p.put('pyr', 0, 1, 0, .2, .3, .2, c, .8); });
+        around(p, 4, .58, .785, 0, () => { p.box(0, .4, 0, .2, .8, .2, DARK); p.box(0, .82, 0, .26, .08, .26, STEEL); p.put('pyr', 0, 1, 0, .2, .3, .2, c, .35); });
     if (n >= 3) {
         p.push().ry(t * .5);
-        around(p, 6, .78, 0, .14, i => { p.box(0, 0, 0, .06, .16, .22, c, 1); p.put('gem', 0, .3 + Math.sin(t * 2 + i) * .06, 0, .12, .18, .12, mixc(c, WHITE, .5), 1.2); });
+        around(p, 6, .78, 0, .14, i => { p.box(0, 0, 0, .06, .16, .22, c, .4); p.put('gem', 0, .3 + Math.sin(t * 2 + i) * .06, 0, .12, .18, .12, mixc(c, WHITE, .3), .5); });
         p.pop();
     }
     p.move(0, .345 + H, 0);
@@ -5754,7 +6798,7 @@ function paintMap(m, roads, gs = 40) {
         for (let i = 0; i < 190; i++)
             blob(rx(), rz(), 1 + r() * 3.4, T.alt);
         for (let i = 0; i < 5600; i++)
-            rect(rx(), rz(), .06, .2, r() > .5 ? '#d8ff8a' : '#08120a', .18);
+            rect(rx(), rz(), .06, .2, r() > .5 ? '#e8ffb0' : '#1c3010', .13);
     }
     if (T.pattern === 'sand') {
         for (let i = 0; i < 110; i++)
@@ -5793,7 +6837,7 @@ function paintMap(m, roads, gs = 40) {
                 if (T.pattern === 'metal')
                     for (const [u, v] of [[.2, .2], [1.7, .2], [.2, 1.7], [1.7, 1.7]])
                         rect(x + u, z + v, .1, .1, '#000000', .5);
-                if (!felt && r() < .07) {
+                if (!felt && r() < .015) {
                     b.strokeStyle = T.glow;
                     b.globalAlpha = .35;
                     b.lineWidth = .05;
@@ -5802,7 +6846,7 @@ function paintMap(m, roads, gs = 40) {
                 }
             }
         if (!felt)
-            for (let i = 0; i < 18; i++) {
+            for (let i = 0; i < 5; i++) {
                 let x = Math.floor(r() * 30) * 2 - X0, z = Math.floor(r() * 20) * 2 - Z0;
                 b.strokeStyle = T.glow;
                 b.globalAlpha = .3;
@@ -5830,7 +6874,7 @@ function paintMap(m, roads, gs = 40) {
                     a.lineTo(x + 1, z + 2);
                     a.lineTo(x, z + 1);
                     a.fill();
-                    a.globalAlpha = .18;
+                    a.globalAlpha = .09;
                     a.fillStyle = T.edge;
                     a.font = '.9px Georgia,serif';
                     a.textAlign = 'center';
@@ -5910,7 +6954,7 @@ function paintMap(m, roads, gs = 40) {
     if (!felt && T.pattern !== 'sand') {
         b.strokeStyle = T.glow;
         b.lineWidth = .035;
-        b.globalAlpha = .11;
+        b.globalAlpha = .025;
         for (let x = -X0; x <= X0; x += 2) {
             b.beginPath();
             b.moveTo(x, -Z0);
@@ -6000,13 +7044,15 @@ function paintMap(m, roads, gs = 40) {
         for (const L of R.lines)
             all.push([off(L[0]), ...L, off(L[L.length - 1])]);
     const S = (c, w, col, al = 1, dash = []) => { c.lineWidth = w; c.strokeStyle = col; c.globalAlpha = al; c.setLineDash(dash); c.lineCap = dash.length ? 'butt' : 'round'; all.forEach(L => trace(c, L)); c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'round'; };
-    S(a, 2.6, '#000000', .4);
+    S(a, 2.9, '#000000', .12);
+    S(a, 2.6, '#000000', .18);
     S(a, 2.25, T.edge);
     if (m.mech === 'race')
         S(a, 2.25, '#e0333f', 1, [.6, .6]);
     S(a, 1.85, T.road);
     S(a, 1.1, '#ffffff', .06);
-    S(b, 2.3, T.glow, .8);
+    if (m.mech === 'dark' || m.mech === 'grotto')
+        S(b, 2.3, T.glow, .35);
     S(b, 2.14, '#000000');
     if (m.mech === 'belts')
         S(a, 1.7, '#000000', .3, [.12, .5]);
@@ -6016,7 +7062,7 @@ function paintMap(m, roads, gs = 40) {
             a.save();
             a.translate(p.x + Math.cos(p.a) * o, p.z - Math.sin(p.a) * o);
             a.rotate(m.mech === 'tide' ? -p.a : r() * 3);
-            a.globalAlpha = .26;
+            a.globalAlpha = .09;
             a.fillStyle = r() > .5 ? '#000000' : '#ffffff';
             if (m.mech === 'tide')
                 a.fillRect(-.9, -.02, 1.8, .06);
@@ -6030,7 +7076,7 @@ function paintMap(m, roads, gs = 40) {
             b.translate(p.x, p.z);
             b.rotate(-p.a);
             b.strokeStyle = T.glow;
-            b.globalAlpha = m.mech === 'belts' ? .7 : .32;
+            b.globalAlpha = m.mech === 'belts' ? .7 : .16;
             b.lineWidth = .09;
             b.beginPath();
             b.moveTo(-.28, -.15);
@@ -6060,7 +7106,7 @@ function mapPic(m) {
     c.width = 55 * gs;
     c.height = 37.5 * gs;
     const x = c.getContext('2d');
-    x.filter = 'brightness(1.5) saturate(1.1)';
+    x.filter = 'brightness(1.05)';
     x.drawImage(A, -(GW - 55) / 2 * gs, -(GH - 37.5) / 2 * gs);
     x.filter = 'none';
     x.globalCompositeOperation = 'lighter';
@@ -6074,16 +7120,14 @@ function mapPic(m) {
     }
     return c;
 }
-/** How far along a road it first comes on screen (way 1), or where it leaves (way -1). */
-function outIn(R, way) { const o = R.at(way > 0 ? .1 : R.total - .1), out = Math.abs(o.x) > TUNE.mapX + .6 || Math.abs(o.z) > TUNE.mapZ - 1.6; let d = way > 0 ? .1 : R.total - .1; if (!out)
-    return way > 0 ? d : R.total - .3; for (let i = 0; i < 80; i++) {
-    const q = R.at(d);
-    if (Math.abs(q.x) < TUNE.mapX + .6 && Math.abs(q.z) < TUNE.mapZ - 1.6)
-        break;
-    d += way * .2;
-} return d; }
+/** What grows beyond the edge of each map: big things, then small ones. */
+const AROUND = {
+    plaza: 'tree tree tree boulder, bush bush rock gem', speed: 'tree tree tree building, bush flag bush', ice: 'tree tree tree crystal, rock crystal', farm: 'tree tree hay, hay bush pumpkin', clock: 'gear pylon building, gear crate', swamp: 'tree tree mushroom, mushroom bush',
+    magma: 'boulder boulder crystal, rock crystal', storm: 'building building pylon, crate pylon', casino: 'stack die stack pylon, chip gem chip', rift: 'crystal boulder pylon, crystal', gears: 'gear pylon building, gear crate', belts: 'building crate pylon, crate gear', docks: 'palm palm boulder, crate rock bush', grotto: 'boulder mushroom crystal, mushroom rock',
+    twin: 'crystal pylon building, crystal gear', blackout: 'building building pylon, crate', lunar: 'dome boulder pylon, rock crystal', grave: 'deadtree tree deadtree, tomb tomb bush', cross: 'cactus boulder cactus, rock cactus', house: 'stack die stack, chip gem',
+};
 /** Fill the static batch with a map's scenery. Returns the pieces that move. */
-function placeProps(p, m, w) {
+function placeProps(p, m, w, table = false) {
     const th = m.theme, r = seeded(m.id.charCodeAt(1) * 31 + m.id.length * 7 + 7), far = (x, z) => Math.min(...w.roads.map(q => q.dist(x, z))), live = [], put = (k, x, z, s, yaw) => { if (k === 'flag' || k === 'gear')
         live.push([k, x, z, s, yaw]);
     else
@@ -6093,73 +7137,152 @@ function placeProps(p, m, w) {
             if (!w.towers.some(t => Math.hypot(t.x - x, t.z - z) < 1.15))
                 put('lamp', x, z, 1.1, 0);
     const tall = th.props.filter(q => q === 'building' || q === 'tree' || q === 'deadtree' || q === 'pylon' || q === 'dome'), low = th.props.filter(q => q !== 'building' && q !== 'lamp' && q !== 'dome' && q !== 'pylon' && q !== 'tree' && q !== 'deadtree'), mid = th.props.filter(q => q !== 'building' && q !== 'lamp'), of = (L) => L[Math.floor(r() * L.length)] || 'rock';
-    const town = th.props.includes('building');
-    for (let row = 0; row < 2; row++)
-        for (let x = -36; x <= 36; x += town ? 2.8 : 2.3) {
-            const px = x + r() * 1.2, pz = -TUNE.mapZ - 2 - row * 2.6 - r();
-            if (far(px, pz) < 2.4)
-                continue;
-            const k = town && (row === 1 || r() < .6) ? 'building' : of(tall.length ? tall : mid);
-            put(k, px, pz, k === 'building' ? 1 + row * .15 : .9 + r() * .4, k === 'building' ? 0 : r() * 6);
-        }
-    for (let z = -17; z <= 19; z += 2.5)
-        for (const sx of [-1, 1])
-            for (let col = 0; col < 2; col++) {
-                const px = sx * (TUNE.mapX + 1.8 + col * 3 + r() * 1.2), pz = z + r();
-                if (far(px, pz) < 2.2)
+    // the land beyond the edge of play: thick at the back and sides, low along the front so nothing hides the map
+    const [wild, scrub] = AROUND[m.id].split(', ').map(q => q.split(' '));
+    if (!table)
+        for (let x = -36; x <= 36; x += 2.5)
+            for (let z = -25; z <= 24; z += 2.4) {
+                const px = x + r() * 1.6, pz = z + r() * 1.6, out = Math.max(Math.abs(px) - 25.6, Math.abs(pz) - 18.4), roll = r(), big = out > 1 && (pz < 0 || pz > 21.5), k = of(big ? wild : scrub);
+                if (out < 0 || far(px, pz) < 2.4 || m.mech === 'tide' && pz > 15 || roll > (big ? .7 : .4))
                     continue;
-                const k = col === 1 && town && r() < .6 ? 'building' : of(mid);
-                put(k, px, pz, k === 'building' ? .85 : .75 + r() * .4, k === 'building' ? sx > 0 ? -1.2 : 1.2 : r() * 6);
+                put(k, px, pz, big ? .72 + r() * .45 : .5 + r() * .3, r() * 6);
             }
-    for (let x = -30; x <= 30; x += 2.1) {
-        const px = x + r() * 1.4, pz = TUNE.mapZ + 1.4 + r() * 1.8;
-        if (far(px, pz) < 2)
-            continue;
-        if (m.mech === 'tide') {
-            if (r() < .4)
-                put('buoy', px, pz + .6, .7, r() * 6);
-            continue;
+    else {
+        for (let x = -24; x <= 24; x += 2.1) {
+            const px = x + r() * 1.1, pz = -17.5 - r() * .5;
+            if (far(px, pz) > 1.9 && r() < .8)
+                put(of(tall.length ? tall.filter(q => q !== 'building') : mid), px, pz, .62 + r() * .25, r() * 6);
         }
-        put(of(low.length ? low : ['rock']), px, pz, .55 + r() * .3, r() * 6);
+        for (let x = -24; x <= 24; x += 4) {
+            const px = x + r() * 2, pz = 17.7;
+            if (far(px, pz) > 1.6 && m.mech !== 'tide' && r() < .7)
+                put(of(low.length ? low : ['rock']), px, pz, .4 + r() * .2, r() * 6);
+        }
     }
-    for (let i = 0; i < 120; i++) {
+    // behind the menus the board lies on a casino table, with giant chips, dice and cards
+    const chips = (x, z, n, off) => { const cs = ['#b8324a', '#2f5aa8', '#2f8a5a', '#e0b04a', '#4a3a5e']; for (let i = 0; i < n; i++) {
+        const c = cs[(i + off) % 5];
+        p.at(x + Math.sin(i * 2.3 + off) * .14, .32 + i * .66, z + Math.cos(i * 1.7) * .12, i * .5 + off);
+        p.put('cyl', 0, 0, 0, 4, .62, 4, c);
+        for (let j = 0; j < 8; j++) {
+            p.push().ry(j * .7854);
+            p.box(1.96, 0, 0, .24, .63, .62, '#efe6d6');
+            p.pop();
+        }
+        p.put('cyl', 0, .3, 0, 2.7, .06, 2.7, mixc(c, WHITE, .2));
+    } };
+    const die = (x, z, yaw, c) => { p.at(x, 1.4, z, yaw); dieBlock(p, 2.8, c, 0, '#fff6e8'); }, card = (x, z, yaw, red, y = .06) => { p.at(x, y, z, yaw); p.box(0, 0, 0, 4.2, .06, 6, '#f4efe4'); const c = red ? '#c8324a' : '#2a2634'; p.push().ry(.785); p.box(0, .04, 0, 1.2, .02, 1.2, c); p.pop(); for (const q of [-1, 1])
+        p.box(q * 1.6, .04, q * 2.3, .4, .02, .6, c); };
+    const sh = Math.floor(r() * 5);
+    if (table) {
+        [[-23, 3], [-19.5, 6], [-16, 2], [12, 2], [15.5, 5], [19, 3]].forEach(([x, n], i) => chips(x, -24.5 - (i % 2) * 2.4, n, i + sh));
+        die(-9.5, -23.6, .5, '#b8324a');
+        die(-6, -25, 1.1, '#b8324a');
+        card(1, -24.6, .25, true);
+        card(3.4, -25.2, -.12, false, .14);
+        card(5.8, -25.2, -.45, true, .22);
+        chips(26, -25, 4, sh);
+        chips(-27, -26, 5, sh + 2);
+        chips(-31.5, -8, 2, sh + 1);
+        chips(-31.5, 6, 3, sh + 3);
+        chips(31.5, -11, 3, sh);
+        chips(31.8, 1, 2, sh + 4);
+        die(31.5, 13, .7, '#2f5aa8');
+        die(-31.4, 15, .3, '#b8324a');
+    }
+    for (let i = 0; i < 16; i++) {
         const x = r() * 48 - 24, z = r() * 33 - 16.5;
         if (far(x, z) < 1.5 || (m.discs || []).some(q => Math.hypot(x - q[0], z - q[1]) < q[2] + .6) || (m.plaza || []).some(q => Math.hypot(x - q[0], z - q[1]) < q[2]))
             continue;
-        const k = r() < .74 ? 'gem' : of(low.length ? low : ['rock']);
+        const k = r() < 0 ? 'gem' : of(low.length ? low : ['rock']);
         put(k, x, z, k === 'gem' ? .6 + r() * .6 : .34 + r() * .2, r() * 6);
     }
-    for (const R of w.roads) { // a red gate where zombies come in, the vault where they are headed, portals between
-        const s = R.at(outIn(R, 1));
-        p.at(s.x, 0, s.z, s.a, 1);
-        for (const q of [-1, 1]) {
-            p.box(q * 1.4, .95, 0, .5, 1.9, .5, '#221a30');
-            p.box(q * 1.4, .95, .26, .12, 1.5, .04, '#ff3b4e', 1.6);
-            p.put('pyr', q * 1.4, 2.2, 0, .6, .5, .6, '#2c2340');
-        }
-        p.box(0, 1.95, 0, 3.4, .4, .5, '#2c2340');
-        p.box(0, 1.95, .27, 2.6, .14, .04, '#ff3b4e', 1.8);
-        const d = outIn(R, -1), e = R.at(d), inside = R.total - d < 1;
-        p.at(e.x, 0, e.z, e.a, 1);
-        for (const q of [-1, 1]) {
-            p.box(q * 1.4, .9, 0, .5, 1.8, .5, '#3a2c10');
-            p.put('pyr', q * 1.4, 2.1, 0, .6, .7, .6, '#ffd24a', .7);
-            p.box(q * 1.4, .9, -.27, .14, 1.4, .04, '#4affc0', 1.6);
-        }
-        if (inside && w.roads.length === 1) {
-            p.move(0, 0, .9);
-            p.box(0, .9, 0, 2, 1.8, 1.2, '#50505f');
-            p.box(0, 1.84, 0, 2.2, .14, 1.4, '#6a6a7c');
-            p.push().move(0, .9, -.64).rx(1.5708);
-            p.put('cyl', 0, 0, 0, 1.3, .12, 1.3, '#7c7c92');
-            p.put('cyl', 0, -.06, 0, 1, .12, 1, '#42424f');
-            p.pop();
-            for (let i = 0; i < 4; i++) {
-                p.push().move(0, .9, -.74).rz(i * 1.571 + .4);
-                p.box(.24, 0, 0, .46, .09, .06, GOLD, .5);
-                p.pop();
+    // a low kerb down both sides of every road, with a light set into every sixteenth stone
+    for (const R of w.roads) {
+        let n = 0;
+        for (let d = outIn(R, 1) - 3 > 0 ? outIn(R, 1) - 3 : .4; d < R.total - .4; d += .82) {
+            const q = R.at(d);
+            n++;
+            for (const sd of [-1.12, 1.12]) {
+                const x = q.x + Math.cos(q.a) * sd, z = q.z - Math.sin(q.a) * sd;
+                if (far(x, z) < 1.02)
+                    continue;
+                p.at(x, 0, z, q.a, 1);
+                if (n % 16)
+                    p.box(0, .07, 0, .2, .2, .8, mixc(th.edge, '#8a8378', .45));
+                else {
+                    p.box(0, .1, 0, .24, .28, .5, mixc(th.edge, WHITE, .3));
+                }
             }
         }
+    }
+    // tufts and pebbles
+    const lush = th.pattern === 'grass' || th.pattern === 'swamp', tint = th.pattern === 'ice' ? '#cfeeff' : th.edge;
+    if (th.pattern !== 'tile' && th.pattern !== 'metal')
+        for (let i = 0; i < 170; i++) {
+            const x = r() * 54 - 27, z = r() * 37 - 18;
+            if (far(x, z) < 1.5 || (m.mech === 'tide' && z > 15) || (m.plaza || []).some(q => Math.hypot(x - q[0], z - q[1]) < q[2] + .4))
+                continue;
+            p.at(x, 0, z, r() * 6, .7 + r() * .6);
+            if (lush)
+                for (let j = 0; j < 3; j++)
+                    p.put('pyr', (j - 1) * .12, .13 + (j === 1 ? .04 : 0), (j % 2) * .08, .1, .28 + r() * .18, .1, mixc(th.alt, '#a8e05a', .12 + r() * .3));
+            else
+                p.put('gem', 0, .06, 0, .2 + r() * .16, .18, .2, mixc(th.alt, tint, r() * .35));
+        }
+    const houseAt = (x, z, a) => {
+        p.at(x, 0, z, a);
+        p.box(0, .16, 0, 3, .32, 2.8, '#8a6a30');
+        p.box(0, 1.1, 0, 2.6, 1.7, 2.4, '#a8324a');
+        for (const q of [-1, 1])
+            for (const d of [-1, 1])
+                p.box(q * 1.28, 1.1, d * 1.18, .26, 1.8, .26, '#e0b04a', .05);
+        p.box(0, 2.02, 0, 2.9, .2, 2.7, '#e0b04a', .05);
+        p.box(0, 2.3, 0, 2.1, .44, 1.9, '#8a2438');
+        p.box(0, 2.56, 0, 2.3, .12, 2.1, '#e0b04a', .05);
+        p.put('ball', 0, 2.7, 0, 1.3, .9, 1.3, '#e0b04a', .05);
+        for (let i = 0; i < 4; i++) {
+            p.push().ry(i * 1.5708);
+            p.box(0, .82, i % 2 ? 1.31 : 1.21, 1.1, 1.3, .04, '#2a1420');
+            p.box(0, 1.52, i % 2 ? 1.32 : 1.22, 1.3, .14, .08, '#ffe9a8', .4);
+            p.pop();
+        }
+        p.at(x, 3.5, z, 0);
+        p.box(0, 0, 0, 1.5, 1, .16, '#2a1420');
+        for (let i = -2; i <= 2; i++)
+            for (const q of [-1, 1])
+                p.box(i * .36, q * .5, .06, .14, .14, .12, '#ffe9a8', .7);
+        p.push().move(0, 0, .12).rz(.785);
+        p.box(0, 0, 0, .46, .46, .06, '#ff5a6a', .3);
+        p.pop();
+    };
+    const cryptAt = (x, z, a) => {
+        p.at(x, 0, z, a);
+        p.move(0, 0, -.7);
+        for (const q of [-1, 1]) {
+            p.box(q * 1.36, .9, 0, .6, 1.8, 2.4, '#8a8794');
+            for (const d of [-1, 0, 1])
+                p.box(q * 1.42, .9, d * .95, .62, 2, .34, '#a3a0ac');
+        }
+        p.box(0, 2, 0, 3.4, .5, 2.6, '#7a7786');
+        p.box(0, 2.34, 0, 2.7, .3, 2.1, '#8f8c9a');
+        p.box(0, .86, -.2, 2.1, 1.7, 1.8, '#17101c');
+        p.box(0, 1.86, 1.28, 2.2, .24, .16, '#a3a0ac');
+        p.at(x - Math.sin(a) * .7, 3.15, z - Math.cos(a) * .7, 0);
+        skullAt(p, 1.3, '#ff4a5a');
+        for (const q of [-1, 1]) {
+            p.box(q * 1.1, .1, 0, .1, 1.9, .1, '#4a3a2a');
+            p.box(q * 1.45, .74, 0, .6, .5, .06, '#c8324a');
+        }
+    };
+    const ends = w.roads.map(R => { const d = outIn(R, -1), inside = R.total - d < 1; return { e: inside ? R.at(d) : { ...R.at(d), a: R.at(R.total - .1).a }, inside }; });
+    if (ends.length > 1 && ends.every(q => q.inside))
+        houseAt(ends.reduce((n, q) => n + q.e.x, 0) / ends.length, ends.reduce((n, q) => n + q.e.z, 0) / ends.length, 0);
+    else
+        ends.forEach(({ e }) => houseAt(e.x + Math.sin(e.a) * .6, e.z + Math.cos(e.a) * .6, e.a));
+    for (const R of w.roads) {
+        const s = R.at(outIn(R, 1));
+        cryptAt(s.x, s.z, R.at(.1).a);
         for (let i = 1; i < R.lines.length; i++)
             for (const q of [R.lines[i - 1][R.lines[i - 1].length - 1], R.lines[i][0]]) {
                 p.at(q[0], 0, q[1]);
@@ -6297,10 +7420,15 @@ function wipe(f) { const e = $('wipe'); if (calm || document.hidden) {
     return;
 } e.className = ''; void e.offsetWidth; e.className = 'go'; setTimeout(f, 260); setTimeout(() => { e.className = ''; }, 620); }
 // PROTOTYPE - NOT FOR PRODUCTION. Synth sound effects.
-let ac = null, muted = localStorage.getItem('gtd-mute') === '1';
+let ac = null, muted = (() => { try {
+    return localStorage.getItem('gtd-mute') === '1';
+}
+catch {
+    return false;
+} })();
 const sfxLast = {};
 function tone(f, f2, d, type, v, at = 0) { if (!ac)
-    return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
+    return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(soundOut); o.start(t); o.stop(t + d); }
 let noiseBuf = null;
 /** A burst of air, for thuds, wind and water. */
 function hiss(f, f2, d, v, at = 0) { if (!ac)
@@ -6309,7 +7437,7 @@ function hiss(f, f2, d, v, at = 0) { if (!ac)
     const q = noiseBuf.getChannelData(0);
     for (let i = 0; i < q.length; i++)
         q[i] = Math.random() * 2 - 1;
-} const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + at; s.buffer = noiseBuf; b.type = 'bandpass'; b.Q.value = .8; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(b).connect(g).connect(ac.destination); s.start(t, Math.random() * .4); s.stop(t + d); }
+} const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + at; s.buffer = noiseBuf; b.type = 'bandpass'; b.Q.value = .8; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(b).connect(g).connect(soundOut); s.start(t, Math.random() * .4); s.stop(t + d); }
 const OFTEN = new Set(['shot', 'zap', 'die', 'boom', 'pop', 'coin', 'cone']);
 function sfx(n, k = 0) {
     if (muted || !ac)
@@ -6343,6 +7471,12 @@ function sfx(n, k = 0) {
             break;
         case 'leak':
             tone(300, 60, .35, 'square', .06);
+            break;
+        case 'toot':
+            tone(620, 600, .16, 'triangle', .05);
+            tone(780, 760, .16, 'triangle', .04);
+            tone(620, 580, .3, 'triangle', .05, .2);
+            hiss(1500, 500, .4, .02);
             break;
         case 'whoosh':
             hiss(300, 1400, .3, .06);
@@ -6432,11 +7566,134 @@ function sfx(n, k = 0) {
             break;
     }
 }
-addEventListener('pointerdown', () => { try {
-    ac = ac || new AudioContext();
-    ac.resume();
+let soundOut = null, musicOut = null;
+/** Set how loud the sounds and the music are. */
+function volume() { if (!ac || !soundOut || !musicOut)
+    return; const t = ac.currentTime; soundOut.gain.setTargetAtTime(muted ? 0 : profile.set.sound * 1.25, t, .015); musicOut.gain.setTargetAtTime(muted ? 0 : profile.set.music * .9, t, .12); }
+function wake() { try {
+    if (!ac) {
+        ac = new AudioContext();
+        soundOut = ac.createGain();
+        musicOut = ac.createGain();
+        musicOut.gain.value = 0;
+        soundOut.connect(ac.destination);
+        musicOut.connect(ac.destination);
+        volume();
+    }
+    if (ac.state === 'suspended')
+        ac.resume();
 }
-catch { /* no sound */ } });
+catch { /* no sound */ } }
+addEventListener('pointerdown', wake);
+addEventListener('keydown', wake);
+// PROTOTYPE - NOT FOR PRODUCTION. Soft lounge music, made up as it plays: an electric piano, a bass, brushes and now and then a few bells.
+/** For each chord, the bass note and the notes the piano plays. 60 is middle C. */
+const CHORDS = {
+    F: [41, [57, 60, 64, 67]], Dm: [38, [53, 57, 60, 64]], Gm: [43, [53, 57, 58, 62]], C: [36, [52, 57, 58, 62]], Am: [45, [55, 60, 64, 67]],
+    D: [38, [54, 57, 60, 64]], Bb: [46, [57, 60, 62, 65]], A: [45, [55, 58, 61, 64]], G: [43, [53, 57, 59, 64]], Eb: [39, [55, 58, 62, 65]],
+};
+const TUNES = { lounge: 'F Dm Gm C Am D Gm C Bb A Dm G Gm C F C'.split(' '), boss: 'Dm Dm Bb A Gm Dm Eb A'.split(' ') };
+const BELLS = [69, 72, 74, 77, 79, 81, 84], COMP = [[0, 1.64], [0, 2.64], [0, 1.64, 3], [.64, 2], [0]];
+/** Set the instruments up, all of them playing into one place. */
+function makeBand(c, out) {
+    const soft = c.createBiquadFilter(), pan = c.createStereoPanner(), sway = c.createOscillator(), deep = c.createGain(), low = c.createBiquadFilter(), bell = c.createGain(), echo = c.createDelay(1), back = c.createGain(), wet = c.createGain();
+    soft.type = 'lowpass';
+    soft.frequency.value = 1900;
+    sway.frequency.value = 4.2;
+    deep.gain.value = .22;
+    sway.connect(deep).connect(pan.pan);
+    sway.start();
+    soft.connect(pan).connect(out);
+    low.type = 'lowpass';
+    low.frequency.value = 520;
+    low.connect(out);
+    bell.connect(out);
+    echo.delayTime.value = .33;
+    back.gain.value = .3;
+    wet.gain.value = .24;
+    bell.connect(echo);
+    pan.connect(echo);
+    echo.connect(back).connect(echo);
+    echo.connect(wet).connect(out);
+    const air = c.createBuffer(1, c.sampleRate / 2, c.sampleRate), q = air.getChannelData(0);
+    for (let i = 0; i < q.length; i++)
+        q[i] = Math.random() * 2 - 1;
+    return { c, keys: soft, low, bell, air };
+}
+function playNote(b, kind, t, n, len, v) {
+    const c = b.c, f = 440 * Math.pow(2, (n - 69) / 12), o = c.createOscillator(), g = c.createGain(), end = t + len + (kind === 'low' ? .09 : .35);
+    o.frequency.value = f;
+    o.connect(g).connect(b[kind]);
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + (kind === 'bell' ? .006 : .016));
+    g.gain.exponentialRampToValueAtTime(v * (kind === 'low' ? .5 : .3), t + len);
+    g.gain.exponentialRampToValueAtTime(.0001, end);
+    if (kind === 'low')
+        o.type = 'triangle';
+    else {
+        const m = c.createOscillator(), d = c.createGain(), k = kind === 'bell' ? .5 : .85;
+        m.frequency.value = f * (kind === 'bell' ? 4 : 1);
+        d.gain.setValueAtTime(f * k, t);
+        d.gain.exponentialRampToValueAtTime(f * k * .1, t + .5);
+        m.connect(d).connect(o.frequency);
+        m.start(t);
+        m.stop(end);
+    }
+    o.start(t);
+    o.stop(end);
+}
+function brush(b, t, len, v) { const c = b.c, s = c.createBufferSource(), h = c.createBiquadFilter(), g = c.createGain(); s.buffer = b.air; h.type = 'highpass'; h.frequency.value = 5200; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(h).connect(g).connect(b.bell); s.start(t, Math.random() * .2); s.stop(t + len); }
+let bellAt = 3;
+/** One bar of four beats. Mood 0 is the menus, 1 between rounds, 2 a round and 3 a boss. */
+function playBar(b, t, beat, chord, next, mood) {
+    const [root, notes] = CHORDS[chord], to = CHORDS[next][0], r = Math.random, hits = COMP[mood > 1 ? Math.floor(r() * 4) : Math.floor(r() * COMP.length)];
+    hits.forEach((h, i) => { const len = Math.min(2.2, (hits[i + 1] ?? 4) - h) * beat * .86; notes.forEach((n, j) => playNote(b, 'keys', t + h * beat + j * .014, n, len, (i ? .036 : .046) * (.85 + r() * .3))); });
+    if (mood < 2) {
+        playNote(b, 'low', t, root, beat * 1.7, .13);
+        if (r() < .75)
+            playNote(b, 'low', t + beat * 2, root + (r() < .5 ? 7 : 0) - (root > 43 ? 12 : 0) + (root > 43 && r() < .5 ? 12 : 0), beat * 1.5, .1);
+    }
+    else {
+        const low = (n) => { n = n % 12 + 36; return n < 38 && r() < .5 ? n + 12 : n; };
+        [root, low(notes[r() < .5 ? 0 : 1]), low(notes[2]), to + (r() < .6 ? -1 : 1)].forEach((n, i) => playNote(b, 'low', t + beat * i, n, beat * .82, i ? .105 : .13));
+        for (let i = 0; i < 4; i++) {
+            brush(b, t + beat * i, i % 2 ? .16 : .06, i % 2 ? .03 : .011);
+            if (i % 2)
+                brush(b, t + beat * (i + .64), .05, .013);
+        }
+    }
+    if (r() < (mood === 3 ? .15 : .34)) {
+        let at = Math.floor(r() * 3) * .5 + .5;
+        for (let i = 0, n = 2 + Math.floor(r() * 3); i < n && at < 4; i++) {
+            bellAt = Math.max(0, Math.min(BELLS.length - 1, bellAt + Math.floor(r() * 5) - 2));
+            playNote(b, 'bell', t + (Math.floor(at) + (at % 1 ? .64 : 0)) * beat, BELLS[bellAt], beat * 1.1, .026);
+            at += r() < .5 ? .5 : 1;
+        }
+    }
+}
+const music = { band: null, next: 0, bar: 0, tune: '' };
+/** Called every frame: when the bar that is playing is about to end, write the next one. */
+function tickMusic(mood) {
+    if (!ac || !musicOut || ac.state !== 'running' || muted || profile.set.music <= 0) {
+        music.next = 0;
+        return;
+    }
+    if (!music.band)
+        music.band = makeBand(ac, musicOut);
+    const now = ac.currentTime;
+    if (music.next < now)
+        music.next = now + .1;
+    if (music.next - now > .3)
+        return;
+    const tune = mood === 3 ? 'boss' : 'lounge', L = TUNES[tune], beat = 60 / (mood === 3 ? 104 : mood === 2 ? 94 : 86);
+    if (music.tune !== tune) {
+        music.tune = tune;
+        music.bar = 0;
+    }
+    playBar(music.band, music.next, beat, L[music.bar % L.length], L[(music.bar + 1) % L.length], mood);
+    music.bar++;
+    music.next += beat * 4;
+}
 // PROTOTYPE - NOT FOR PRODUCTION. Line icons, drawn on a 24 by 24 grid.
 const ICONS = {
     target: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.500v5M12 17.500v5M1.500 12h5M17.500 12h5"/>',
@@ -6451,12 +7708,13 @@ const ICONS = {
     slot: '<rect x="2.500" y="5" width="15.500" height="14" rx="2"/><path d="M7.700 5v14M12.800 5v14M18 11h3.500V5"/><circle cx="21.500" cy="4" r="1"/>', eye: '<path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', skull: '<path d="M4.500 11a7.500 7.500 0 0 1 15 0v3.500L17 16.500V20H7v-3.500l-2.500-2zM12 15v2M10 20v-2M14 20v-2"/><path class="f" d="M8.800 10a1.700 1.700 0 1 0 .01 0zM15.200 10a1.700 1.700 0 1 0 .01 0z"/>',
     plat: '<path d="M12 2 20.500 7v10L12 22l-8.500-5V7z"/><path class="f" d="M12 7.500l4 4.500-4 4.500L8 12z"/>', snow: '<path d="M12 2v20M3.300 7l17.400 10M20.700 7 3.300 17M12 6 9.500 4M12 6l2.500-2M12 18l-2.500 2M12 18l2.500 2"/>', hole: '<circle class="f" cx="12" cy="12" r="3"/><path d="M12 5a7 7 0 0 1 7 7M12 19a7 7 0 0 1-7-7M21 8.500C19.500 5 16.500 2.500 12 2.500M3 15.500c1.500 3.500 4.500 6 9 6"/>', sun: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
     quake: '<path d="M2 12h4l2-7 4 15 3-11 2 5h5"/>', rocket: '<path d="M12 2c4 3.500 5 7.500 5 12H7c0-4.500 1-8.500 5-12zM7 11l-3 4v3l3-1.500M17 11l3 4v3l-3-1.500M10 17l2 5 2-5"/>', play: '<path class="f" d="M7 4v16l13-8z"/>', sound: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', quiet: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', back: '<path d="M14.500 5l-7 7 7 7"/>', check: '<path d="M5 12.500l4.500 4.500L19 7"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', trophy: '<path d="M7 3h10v7a5 5 0 0 1-10 0zM7 5H3.500c0 4 1.500 6 4 6M17 5h3.500c0 4-1.500 6-4 6M12 15v4M8 21h8"/>', day: '<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.500V7M16 2.500V7M9 15l2 2 4-4"/>', two: '<circle cx="8.500" cy="8" r="3.500"/><path d="M2 20c0-4 2.500-6.500 6.500-6.500S15 16 15 20M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14c2.500.8 4 3 4 6"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', back: '<path d="M14.500 5l-7 7 7 7"/>', next: '<path d="M9.500 5l7 7-7 7"/>', gear: '<circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2.400"/><path d="M12 5.500v-3M12 21.500v-3M5.500 12h-3M21.500 12h-3M7.400 7.400 5.300 5.300M18.700 18.700l-2.100-2.100M7.400 16.600l-2.100 2.100M18.700 5.300l-2.100 2.100"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', undo: '<path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3.500-3.500M9 7l3.500 3.500"/>', pin: '<path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/>', check: '<path d="M5 12.500l4.500 4.500L19 7"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', trophy: '<path d="M7 3h10v7a5 5 0 0 1-10 0zM7 5H3.500c0 4 1.500 6 4 6M17 5h3.500c0 4-1.500 6-4 6M12 15v4M8 21h8"/>', day: '<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 2.500V7M16 2.500V7M9 15l2 2 4-4"/>', two: '<circle cx="8.500" cy="8" r="3.500"/><path d="M2 20c0-4 2.500-6.500 6.500-6.500S15 16 15 20M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14c2.500.8 4 3 4 6"/>',
     bag: '<path d="M5 8h14l1.500 13h-17zM8.500 8V7a3.500 3.500 0 0 1 7 0v1"/>', book: '<path d="M4 4.500h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-1.500H4zM20 4.500h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-1.500h6z"/>', help: '<circle cx="12" cy="12" r="9.500"/><path d="M9 9.500a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500h.01"/>', auto: '<path d="M20 8A8.500 8.500 0 0 0 4.500 9.500M4 16a8.500 8.500 0 0 0 15.500-1.500M20.500 3.500V8H16M3.500 20.500V16H8"/>', sword: '<path d="M14.500 9.500 21 3M21 3h-5L7 12l5 5 9-9zM5 14l5 5M7.500 16.500 3 21"/>', range: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle class="f" cx="12" cy="12" r="2"/>', swap: '<path d="M7 4v16M7 4 3.500 7.500M7 4l3.500 3.500M17 20V4M17 20l-3.500-3.500M17 20l3.500-3.500"/>', star: '<path class="f" d="M12 2.500l2.900 6.200 6.600.8-4.900 4.600 1.300 6.700L12 17.500l-5.900 3.300 1.300-6.700L2.500 9.500l6.600-.8z"/>', tree: '<path d="M12 3v5M12 8c-4 0-6 2-6 5M12 8c4 0 6 2 6 5"/><circle class="f" cx="12" cy="3.500" r="2"/><circle class="f" cx="6" cy="16" r="2.500"/><circle class="f" cx="18" cy="16" r="2.500"/>', save: '<path d="M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7"/>', bet: '<path d="M12 2.500l2.500 5 5.500.8-4 3.900.9 5.500L12 15l-4.900 2.700.9-5.500-4-3.900 5.500-.8zM4 21.500h16"/>',
 };
 const icon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] || ''}</svg>`;
 const PKEY = 'gtd-profile';
-const profile = { plat: 60, inv: {}, perks: {}, heroes: ['ace'], hero: 'ace', best: {}, stats: {}, feats: [], built: [], daily: '', game: null };
+const profile = { plat: 60, inv: {}, perks: {}, heroes: ['ace'], hero: 'ace', best: {}, stats: {}, feats: [], built: [], daily: '', game: null, pinned: true, set: { sound: .8, music: .5, shake: true, gfx: 'auto' } };
+const SETTINGS = profile.set;
 try {
     Object.assign(profile, JSON.parse(localStorage.getItem(PKEY) || '{}'));
     const old = JSON.parse(localStorage.getItem('gtd-best') || '{}');
@@ -6465,6 +7723,7 @@ try {
             profile.best[k] = { medium: old[k] };
 }
 catch { /* start fresh */ }
+profile.set = { ...SETTINGS, ...profile.set };
 let unsaved = false, saveT = 0;
 const keep = () => { unsaved = true; };
 function flush() { if (!unsaved)
@@ -6502,11 +7761,11 @@ function dailyGame() { let s = 0; for (const c of today())
     s = (s * 31 + c.charCodeAt(0)) >>> 0; const r = seeded(s * 7 + 13); for (let i = 0; i < 5; i++)
     r(); const map = MAPS[Math.floor(r() * 18)], pool = TOWERS.map(t => t.id), allowed = []; while (allowed.length < 8) {
     const k = pool[Math.floor(r() * pool.length)];
-    if (!allowed.includes(k) && (allowed.length > 2 || TD[k].cost <= 300))
+    if (!allowed.includes(k) && (allowed.length > 2 || TOWERS.findIndex(t => t.id === k) < 6))
         allowed.push(k);
 } return { map, allowed, seed: s | 0 }; }
 // PROTOTYPE - NOT FOR PRODUCTION. Two-player co-op: the host runs the game, the guest sends orders. Players swap two codes; there is no game server.
-const E_KEYS = ['id', 'k', 'tier', 'lane', 'd', 'hp', 'max', 'x', 'z', 'yaw', 'slowT', 'stunT', 'dotT', 'hurt', 'shield', 'smax', 'boss', 'fast', 'size', 'under', 'lift', 'iceT', 'fearT', 'strip', 'vulT', 'skulls'];
+const E_KEYS = ['id', 'k', 'tier', 'lane', 'd', 'hp', 'max', 'x', 'z', 'yaw', 'slowT', 'stunT', 'dotT', 'hurt', 'shield', 'smax', 'boss', 'fast', 'size', 'under', 'lift', 'iceT', 'fearT', 'strip', 'vulT', 'skulls', 'bub'];
 const S_KEYS = ['x', 'y', 'z', 'sx', 'sz', 'tx', 'tz', 'k', 't', 'T', 'kind', 'big', 'sub', 'c', 'el', 'a'], U_KEYS = ['id', 'kind', 'k', 'x', 'y', 'z', 'yaw', 'fire', 'evo', 'tw', 'q', 'tgt'], Z_KEYS = ['id', 'kind', 'x', 'z', 'r', 't', 'T', 'k', 'n', 'cd', 'd', 'lane', 'keep'], M_KEYS = ['id', 'kind', 'k', 'x', 'z', 'yaw', 'r', 'v', 't', 'n'];
 const W_KEYS = ['round', 'phase', 'lives', 'players', 'towers', 'buffs', 'spins', 'free', 'bets', 'time', 'waveT', 'par', 'auto', 'items', 'rule', 'turn', 'over', 'rush', 'lantern', 'used', 'clover', 'loaded', 'insure', 'freeplay', 'kills', 'vent', 'leaked'];
 class Net {
@@ -6970,9 +8229,9 @@ function clearFx() { fx.bits = []; fx.lines = []; fx.rings = []; fx.flashes = []
 const money = (n) => { n = Math.floor(n); return n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'k' : n.toLocaleString('en-US'); };
 const pct = (n) => Math.round(n * 100) + '%', signed = (n) => `${n > 0 ? '+' : '-'}${Math.abs(Math.round(n * 100))}%`, many = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 const ui = {
-    modal: '', codex: 'fire', tab: 'power', diff: 'medium', mode: 'standard', mapFor: 'solo', tray: false, earned: 0, tip: '', tipBox: null,
+    modal: '', codex: 'fire', tab: 'power', diff: 'medium', mode: 'standard', mapFor: 'solo', tray: false, drawer: false, again: '', from: '', earned: 0, tip: '', tipBox: null,
     step: 1, gid: 0, gres: null, stake: 25, mult: 2, mres: null, slot: null,
-    betType: 0, betPart: .5, repeat: false, log: [], fuse: [], coop: { mode: '', code: '', msg: '' },
+    betType: 0, betPart: .5, repeat: false, sure: false, log: [], fuse: [], coop: { mode: '', code: '', msg: '' },
 };
 const btn = (a, body, o = {}) => `<button data-a="${a}" class="${o.cls || 'btn'}"${o.dis ? ' disabled' : ''}${o.poor ? ' data-poor' : ''}${o.on !== undefined ? ` aria-pressed="${o.on}"` : ''}${o.tip ? ` data-tip="${o.tip}"` : ''}${o.label ? ` aria-label="${o.label}"` : ''}${o.c ? ` style="--c:${o.c}"` : ''}>${body}</button>`;
 const seg = (a, list, cur, cls = '', dis = false) => `<div class="seg ${cls}" style="--n:${list.length};--i:${Math.max(0, list.findIndex(q => q[0] === cur))}">${list.map(([v, l, s]) => `<button data-a="${a}:${v}" aria-pressed="${v === cur}"${dis ? ' disabled' : ''}><b>${l}</b>${s ? `<i>${s}</i>` : ''}</button>`).join('')}</div>`;
@@ -6992,11 +8251,12 @@ const SAYS = {
     hop: n => `Bounces ${many(n, 'time')}`, frag: n => `Bursts into ${n}`, pool: () => 'Leaves pools', boom: () => 'Kills explode', mark: n => `Marks for +${pct(n)} damage`, strip: () => 'Breaks armor', exec: n => `Finishes off under ${pct(n)}`, big: n => `+${pct(n)} to bosses`, rewind: n => `${pct(n)} to send back`, fear: n => `${pct(n)} to scare`, ice: n => `${pct(n)} to freeze`, shat: n => `+${pct(n)} to chilled zombies`, spread: () => 'Poison spreads', jack: n => `${pct(n)} jackpots`,
     ramp: () => 'Speeds up in a fight', chg: n => `Fifth shot hits x${n}`, dbl: () => 'Doubles explode', wild: () => 'Random elements', tor: n => many(n, 'tornado').replace('dos', 'does'), surge: n => many(n, 'wave'), roll: n => `Rolls ${n} up the road`, met: n => `${many(n, 'extra strike')} every 4s`, cloud: n => many(n, 'storm cloud'), wall: () => 'Raises walls', nova: () => 'Blasts all around', grab: n => `Grabs ${n}`, orb: n => `${n} circling it`, spin: n => many(n, 'sweeping beam'),
     sent: n => n === 1 ? '1 sentry' : `${n} sentries`, dron: n => many(n, 'helper'), air: n => many(n, 'plane'), rise: () => 'Raises the dead', adm: n => `Neighbors +${pct(n)} damage`, asp: n => `Neighbors +${pct(n)} speed`, arg: n => `Neighbors +${pct(n)} range`, adet: () => 'Neighbors see ghosts', aluck: n => `Gambles nearby +${pct(n)}`, acost: n => `Levels nearby ${pct(n)} cheaper`, cash: () => 'Pays every round', int: n => `${pct(n)} interest`, life: n => `+${n} ${n === 1 ? 'life' : 'lives'} a round`,
+    feed: () => 'Kills sharpen its teeth', luck: n => `Three alike +${pct(n)}`, bub: n => `Floats zombies ${n.toFixed(1)}s`, pull: n => `Pulls back ${n.toFixed(1)}`, kn: n => many(n, 'knight'), charm: n => `Charms up to ${n.toFixed(1)}x its damage`, cars: n => many(n, 'carriage'), teach: n => `${many(n, 'free level')} a round`,
 };
 /** What one evolution changes, in a few short facts. */
 function evoFacts(k, evo) {
     const a = rawStats(k, evo.slice(0, -1)), b = rawStats(k, evo), n = evo.length, pw = b.dmg * b.rate / (a.dmg * a.rate) * TUNE.evoDmg[n] / TUNE.evoDmg[n - 1], out = [];
-    if (b.atk !== 'none' || ['sent', 'dron', 'air', 'orb', 'spin', 'nova', 'met', 'cloud'].some(q => b[q] > 0))
+    if (b.atk !== 'none' || ['sent', 'dron', 'air', 'orb', 'spin', 'nova', 'met', 'cloud', 'kn'].some(q => b[q] > 0))
         out.push(`<em class="pow">x${pw.toFixed(1)} power</em>`);
     if (Math.abs(b.range / a.range - 1) > .01)
         out.push(`<em>${signed(b.range / a.range - 1)} range</em>`);
@@ -7006,7 +8266,7 @@ function evoFacts(k, evo) {
     return `<span class="facts">${out.join('')}</span>`;
 }
 const traitChips = (s) => Object.keys(SAYS).filter(k => s[k] > 0).map(k => `<li>${SAYS[k](s[k])}</li>`).join('');
-const statCells = (s, pay = 0) => { const c = []; if (s.atk !== 'none')
+const statCells = (s, pay = 0) => { const c = []; if (s.atk !== 'none' || s.kn)
     c.push(['Damage', s.dmg < 10 ? s.dmg.toFixed(1) : money(s.dmg)], ['Attacks', s.rate.toFixed(2) + '/s']); c.push(['Range', s.atk === 'snipe' ? 'Whole map' : s.range.toFixed(1)]); if (pay)
     c.push(['Pays', '$' + money(pay)]); return `<dl class="stats">${c.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`; };
 const capOf = (w, t) => { const n = t.parts[0].evo.length; return n < 3 && !w.hero(t) ? EVO_LV[n] : TUNE.maxLevel; };
@@ -7018,12 +8278,18 @@ function bundle(w, t, most = 5) { const was = t.lvl, cap = capOf(w, t); let n = 
 } t.lvl = was; return [n, c]; }
 // ---- the panel on the right of the game
 function sideHtml() {
-    const w = app.world, t = w.tw(app.sel), prep = w.phase === 'prep', left = w.enemies.length + w.queue.length, sum = {};
+    const w = app.world, t = w.tw(app.sel), sum = {};
     for (const b of performance.now() < reelsDone ? w.buffs.slice(0, -1) : w.buffs)
         sum[b.stat] = (sum[b.stat] || 0) + b.amt;
     const list = BUFFS.filter(b => Math.abs(sum[b[0]] || 0) > .004).map(([s, label, sign]) => `<li class="${sum[s] * sign > 0 ? 'good' : 'bad'}"><b>${signed(sum[s])}</b> ${label}</li>`).join('');
-    return `<div class="sc"><div class="pane" data-out data-k="${t ? 't' + t.id : 'store'}">${t ? cardHtml(w, t) : storeHtml(w)}</div></div><div class="buffs"><h4>Buffs</h4><ul>${list || '<li class="none">Spin the slots to win some.</li>'}</ul></div>`
-        + `<div class="ctl">${btn('start', `${prep ? icon('play') : ''}<span><b>${prep ? `Start round ${w.round + 1}` : `Round ${w.round}`}</b>${prep ? '' : `<i>${many(left, 'zombie')} left</i>`}</span>`, { cls: 'btn start ' + (prep ? 'go ready' : 'on') })}${btn('speed', `<b>${app.speed}x</b>`, { cls: 'btn sq', label: 'Game speed', on: app.speed > 1 })}${btn('auto', icon('auto'), { cls: 'btn sq', on: w.auto, label: 'Start rounds automatically', tip: 'say:Start every round automatically' })}</div>`;
+    return grip() + `<div class="sc"><div class="pane" data-out data-k="${t ? 't' + t.id : 'store'}">${t ? cardHtml(w, t) : storeHtml(w)}</div></div>${list ? `<div class="buffs"><h4>Buffs</h4><ul>${list}</ul></div>` : ''}`
+        + ctlHtml(w);
+}
+/** The little tab on the edge of the tower menu that hides it, shows it, or keeps it open. */
+function grip() { const open = drawer(); return `<div class="grip">${!wide() ? btn('pin:0', icon('next'), { cls: 'gp', label: 'Hide the tower menu', tip: 'say:Hide the tower menu and see more of the map. Or press F' }) : btn('drawer', open ? icon('next') : `${icon('back')}<span>Towers</span>`, { cls: 'gp' + (open ? '' : ' out'), label: open ? 'Hide the tower menu' : 'Show the tower menu' }) + (open ? btn('pin:1', icon('pin'), { cls: 'gp', label: 'Keep the tower menu open', tip: 'say:Keep the tower menu open' }) : '')}</div>`; }
+function ctlHtml(w, cls = '') {
+    const prep = w.phase === 'prep', left = w.enemies.length + w.queue.length;
+    return `<div class="ctl ${cls}">${btn('start', `${prep ? icon('play') : ''}<span><b>${prep ? `Start round&nbsp;${w.round + 1}` : `Round ${w.round}`}</b>${prep ? '' : `<i>${many(left, 'zombie')} left</i>`}</span>`, { cls: 'btn start ' + (prep ? 'go ready' : 'on') })}${btn('speed', `<b>${app.speed}x</b>`, { cls: 'btn sq', label: 'Game speed', on: app.speed > 1 })}${btn('auto', icon('auto'), { cls: 'btn sq', on: w.auto, label: 'Start rounds automatically', tip: 'say:Start every round automatically' })}</div>`;
 }
 function storeHtml(w) {
     const me = w.players[app.me], mine = w.towers.find(q => q.p === app.me && w.hero(q)), ok = w.opt.allowed;
@@ -7057,7 +8323,7 @@ function cardHtml(w, t) {
     else if (!t.ult && t.lvl < TUNE.maxLevel) {
         const c1 = w.levelCost(t), [bn, bc] = bundle(w, t), busy = t.lock > 0;
         h += `<div class="lvl">${btn('level:1', `<b>Level up</b><i>$${money(c1)}</i>`, { cls: 'btn go', poor: me.cash < c1, dis: busy })}${bn > 1 ? btn('level:' + bn, `<b>+${bn}</b><i>$${money(bc)}</i>`, { cls: 'btn go soft', poor: me.cash < bc, dis: busy }) : ''}</div>`;
-        h += btn('gamble', `${icon('wheel')}<span><b>${busy ? 'Spinning' : 'Gamble a level'}</b><i>${pct(w.gambleOdds(t))} to win, from $${money(w.gambleCost(t))}</i></span>`, { cls: 'btn risk wide' });
+        h += btn('gamble', `${icon('wheel')}<span><b>${busy ? 'Spinning…' : 'Gamble a level'}</b><i>${pct(w.gambleOdds(t))} to win, from $${money(w.gambleCost(t))}</i></span>`, { cls: 'btn risk wide' });
         if (n < 3)
             h += `<h4>At level ${EVO_LV[n]}, one of these</h4><div class="two">${[0, 1].map(i => `<div class="soon" data-tip="ev:${k}:${[...evo, i].join('')}" style="--c:${D.tree[nodeIndex(evo, i)].c}">${tpic(k, [...evo, i])}<b>${D.tree[nodeIndex(evo, i)].name}</b></div>`).join('')}</div>`;
     }
@@ -7067,9 +8333,9 @@ function cardHtml(w, t) {
             ui.fuse = [t.id];
         h += `<h4>Fuse an Ultimate<span>$${money(TUNE.ultCost)}</span></h4>` + (L.length < 3 ? `<p class="does">Get three towers to level 35. You have ${L.length}.</p>` : `<p class="does">Pick two more. All three melt into one tower that does everything they did, three times as hard.</p><div class="two">${L.filter(q => q.id !== t.id).map(q => btn('fuse:' + q.id, `${tpic(q.parts[0].k, q.parts[0].evo)}<b>${towerName(q.parts[0].k, q.parts[0].evo)}</b>`, { cls: 'soon', on: ui.fuse.includes(q.id) })).join('')}</div>${btn('ult', '<b>Fuse them</b>', { cls: 'btn gold wide', dis: ui.fuse.length !== 3, poor: me.cash < TUNE.ultCost })}`);
     }
-    if (!['none', 'mine', 'pulse'].includes(s.atk))
+    if (!['none', 'mine', 'pulse', 'pull', 'train'].includes(s.atk))
         h += `<h4>Aims at</h4>${seg('mode', AIMS.map((m, i) => [i, m]), t.mode)}`;
-    return h + `<div class="two end">${t.ult || hero ? '' : btn('tree:' + k, 'All evolutions')}${btn('sell', `Sell for $${money(t.spent * (TUNE.sell + .04 * perkLv('sell')))}`, { cls: 'btn bad', dis: t.lock > 0 })}</div>`;
+    return h + `<div class="two end">${t.ult ? '' : btn('tree:' + k, hero ? 'All forms' : 'All evolutions')}${btn('sell', `${w.fresh(t) ? 'Full refund' : 'Sell for'} $${money(w.refund(t))}`, { cls: 'btn bad', dis: t.lock > 0 })}</div>`;
 }
 // ---- over the map
 let waveKey = '', waveLine = '';
@@ -7086,7 +8352,7 @@ function nextWave(w) { const key = w.map.id + w.round + w.mode.id; if (key !== w
 } return waveLine; }
 function hudHtml() {
     const w = app.world, b = w.bets.find(q => q.p === app.me), sand = w.mode.id === 'sandbox', last = app.daily ? DAILY.rounds : TUNE.rounds;
-    let h = `<div class="hl"><div class="line"><div class="chip cash" id="c-cash">${icon('coin')}${sand ? '<b>Endless</b>' : '<b id="n-cash" data-keep></b>'}</div><div class="chip life" id="c-life">${icon('heart')}${sand ? '<b>Endless</b>' : '<b id="n-life" data-keep></b>'}</div><div class="chip"><span>Round</span><b data-k="r${w.round}" class="pop">${w.round}</b>${w.freeplay ? '' : `<span>of ${last}</span>`}</div></div>`;
+    let h = `<div class="hl"><div class="line"><div class="chip cash" id="c-cash">${icon('coin')}${sand ? '<b>Endless</b>' : '<b id="n-cash" data-keep></b>'}</div><div class="chip life" id="c-life">${icon('heart')}${sand ? '<b>Endless</b>' : '<b id="n-life" data-keep></b>'}</div><div class="chip"><span>Round</span><b data-k="r${w.round}" class="pop">${w.round}</b>${w.freeplay ? '' : `<span>/ ${last}</span>`}</div></div>`;
     if (w.phase === 'prep')
         h += `<div class="line wave" data-k="wave"><span class="nx">Next</span>${nextWave(w)}</div>`;
     if (w.players.length > 1) {
@@ -7097,7 +8363,7 @@ function hudHtml() {
         h += `<div class="line"><div class="chip sm ${b.ok ? 'ok' : 'off'}">${icon('bet')}<b>${BET_NAMES[b.type]}</b><span>${b.ok ? `pays $${money(b.stake * w.betMult(b.type))}${b.type === 1 && w.phase === 'wave' ? `, ${Math.max(0, Math.ceil(w.par - w.waveT))}s left` : ''}` : 'lost'}</span></div></div>`;
     if (w.map.mech === 'house' && w.phase === 'wave')
         h += `<div class="line"><div class="chip sm">${icon('dice')}<b>${HOUSE[w.rule][0]}</b></div></div>`;
-    const tip = app.aim ? `${{ road: 'Click on the road', field: 'Click beside the road', tower: 'Click one of your towers' }[PW[app.aim].aim]} to use ${PW[app.aim].name}. Esc cancels.` : app.placing ? `Click beside the road to place ${TD[app.placing].hero ? TD[app.placing].name : `a ${TD[app.placing].name} Tower`}. Esc cancels.` : w.round === 0 && !w.towers.length ? 'Pick a tower on the right, then click beside the road.' : w.round === 0 && w.phase === 'prep' ? 'Press Start round 1 when you are ready.' : '';
+    const tip = app.aim ? `${{ road: 'Click on the road', field: 'Click beside the road', tower: 'Click one of your towers' }[PW[app.aim].aim]} to use ${PW[app.aim].name}. Esc cancels.` : app.placing ? `Click beside the road to place ${TD[app.placing].hero ? TD[app.placing].name : `a ${TD[app.placing].name} Tower`}. Esc cancels.` : w.round === 0 && !w.towers.length ? wide() && !drawer() ? 'Open the tower menu on the right and pick a tower.' : 'Pick a tower on the right, then click beside the road.' : w.round === 0 && w.phase === 'prep' ? 'Press Start round 1 when you are ready.' : '';
     return h + `</div><div class="hm">${tip ? `<p class="hint" data-k="hint" data-out>${tip}</p>` : bossHtml()}</div><div class="hr"><div class="chip plat bal" id="c-plat">${icon('plat', 'pl')}<b id="n-plat" data-keep></b></div>${btn('mute', icon(muted ? 'quiet' : 'sound'), { cls: 'ib', label: muted ? 'Turn sound on' : 'Turn sound off' })}${btn('pause', icon('menu'), { cls: 'ib', label: 'Pause' })}</div>`;
 }
 function bossHtml() { const b = app.world.enemies.find(e => e.boss); return b ? `<div class="bb" data-k="b${b.id}" data-out><p><b>${b.boss}</b><span>${[0, 1, 2].map(i => `<u class="${i < b.skulls ? 'on' : ''}">${icon('skull')}</u>`).join('')}</span></p><div class="bar"><u style="width:${(Math.max(0, b.hp / b.max) * 100).toFixed(1)}%"></u>${b.shield > 0 && b.smax > 0 ? `<s style="width:${(b.shield / b.smax * 100).toFixed(0)}%"></s>` : ''}</div></div>` : ''; }
@@ -7105,7 +8371,7 @@ function dockHtml() {
     const w = app.world, c = w.slotCost(app.me), prep = w.phase === 'prep', held = POWERS.reduce((n, p) => n + have(p.id), 0), abs = w.towers.filter(t => t.p === app.me).flatMap(t => w.abils(t).map(n => [t, n]));
     const pow = POWERS.filter(p => have(p.id)).map(p => { const used = w.used[app.me]?.[p.id] || 0, out = used >= TUNE.powerLimit; return btn('power:' + p.id, `${icon(p.icon)}<em>${have(p.id)}</em>`, { cls: 'pw' + (app.aim === p.id ? ' aim' : ''), tip: 'pw:' + p.id, poor: out || (p.wave && prep), label: p.name }); }).join('');
     return `${abs.length ? `<div class="abs">${abs.map(([t, n]) => { const A = ABILITIES[n], k = w.wait(t, n) / A.cd; return btn(`ab:${t.id}:${n}`, `${icon(A.icon)}${k > 0 ? `<b>${Math.ceil(w.wait(t, n))}</b>` : ''}`, { cls: 'ab' + (k > 0 ? '' : ' hot'), tip: 'ab:' + n, label: A.name }).replace('<button', `<button style="--k:${k.toFixed(2)};--c:${w.color(t.parts[0])}"`); }).join('')}</div>` : ''}${ui.tray ? `<div class="tray" data-k="tray" data-out><h4>Power-ups</h4>${pow ? `<div class="pws">${pow}</div>` : '<p>You have none yet. Buy them with the platinum you earn for every round you clear.</p>'}${btn('shop:power', `${icon('plat', 'pl')}Open the shop`, { cls: 'btn sm' })}</div>` : ''}`
-        + `<div class="rows">${row('modal:slots', 'slot', 'Slots', '', c ? '$' + money(c) : 'Free', c === 0 ? 'hot' : '', 'say:Spin for a buff that lasts the whole game')}${row('modal:wheel', 'wheel', 'Money wheel', '', '', '', 'say:Bet your money to multiply it')}${row('modal:bets', 'bet', 'Round bets', '', prep ? '' : 'Closed', prep ? '' : 'wait', 'say:Bet on how the next round will go')}${row('tray', 'bag', 'Power-ups', '', String(held), ui.tray ? 'open' : '')}</div>`;
+        + `<div class="rows">${row('modal:slots', 'slot', 'Slots', '', c ? '$' + money(c) : 'Free', c === 0 ? 'hot' : '', 'say:Spin for a buff that lasts the whole game')}${row('modal:wheel', 'wheel', 'Money wheel', '', '', '', 'say:Bet your money to multiply it')}${row('modal:bets', 'bet', 'Round bets', '', '', prep ? '' : 'wait', 'say:Bet on how the next round will go')}${row('tray', 'bag', 'Power-ups', '', held ? String(held) : '', ui.tray ? 'open' : '')}</div>${wide() ? ctlHtml(w, 'fl') : ''}`;
 }
 // ---- the little card that explains whatever the pointer is on
 const heroForms = (k) => [1, 2, 3].map(n => { const evo = Array(n).fill(0), e = evoList(k, evo)[n - 1], A = ABILITIES[HERO_AB[k][n - 1]]; return `<div class="te" style="--c:${e.c}">${tpic(k, evo)}<p><b>Level ${n * 10}, ${e.name}</b> New ability, ${A.name}: ${A.text}</p></div>`; }).join('');
@@ -7172,16 +8438,23 @@ function modalHtml() {
             break;
         case 'pause':
             if (w)
-                h = `<h2>Paused</h2><p class="sub">${w.map.name}, ${w.diff.name.toLowerCase()}${w.mode.id === 'standard' ? '' : ', ' + w.mode.name.toLowerCase()}. ${w.map.rule}</p><div class="stack">${btn('close', 'Keep playing', { cls: 'btn go big' })}${btn('mute', muted ? 'Turn sound on' : 'Turn sound off')}${btn('restart', 'Start this map again', { dis: !!app.net && !app.net.host })}${btn('quit', 'Quit to the menu', { cls: 'btn bad' })}</div>${app.net || app.daily ? '' : '<p class="sub">Your game is saved after every round, so you can pick it up later.</p>'}`;
+                h = `<h2>Paused</h2><p class="sub">${w.map.name}, ${w.diff.name.toLowerCase()}${w.mode.id === 'standard' ? '' : ', ' + w.mode.name.toLowerCase()}. ${w.map.rule}</p><div class="stack">${btn('close', 'Keep playing', { cls: 'btn go big' })}<div class="two">${btn('modal:report', `${icon('chart')}Tower report`)}${btn('modal:set', `${icon('gear')}Settings`)}</div>${btn('restart', ui.sure ? 'Press again to lose this game' : 'Start this map again', { cls: ui.sure ? 'btn risk' : 'btn', dis: !!app.net && !app.net.host })}${btn('quit', 'Quit to the menu', { cls: 'btn bad' })}</div>${app.net || app.daily ? '' : '<p class="sub">Your game is saved after every round, so you can pick it up later.</p>'}`;
             break;
         case 'end':
             if (w)
                 h = endHtml(w);
             break;
+        case 'set':
+            h = setHtml();
+            break;
+        case 'report':
+            if (w)
+                h = `<h2>Tower report</h2><p class="sub">The damage each tower has done so far this game.</p>${reportHtml(w, 8)}`;
+            break;
     }
-    return h ? `<div class="veil" data-k="veil" data-out><div class="modal ${cls}" data-k="m-${ui.modal}" role="dialog" aria-modal="true">${ui.modal === 'end' ? '' : closeX}${h}</div></div>` : '';
+    return h ? `<div class="veil" data-k="veil" data-out><div class="modal ${cls}" data-k="m-${ui.modal}" role="dialog" aria-modal="true" aria-label="${{ gamble: 'Gamble a level', wheel: 'Money wheel', slots: 'Slots', bets: 'Round bets', shop: 'Shop', tree: 'Evolutions', pause: 'Paused', end: 'Game over', set: 'Settings', report: 'Tower report' }[ui.modal] || ''}">${ui.modal === 'end' ? '' : closeX}${h}</div></div>` : '';
 }
-const wheelBox = (hub) => `<div class="wb"><canvas id="wheel" data-keep width="760" height="760"></canvas><div class="hub">${hub}</div></div>`, verdict = (r, idle) => `<p class="res ${r && !spinning() ? r.ok ? 'won' : 'lost' : ''}" data-k="${r && !spinning() ? r.text : 'idle'}">${spinning() ? 'Spinning' : r ? r.text : idle}</p>`;
+const wheelBox = (hub) => `<div class="wb"><canvas id="wheel" data-keep width="760" height="760"></canvas><div class="hub">${hub}</div></div>`, verdict = (r, idle) => `<p class="res ${r && !spinning() ? r.ok ? 'won' : 'lost' : ''}" data-k="${r && !spinning() ? r.text : 'idle'}">${spinning() ? 'Spinning…' : r ? r.text : idle}</p>`;
 const stepsFor = (w, t) => TUNE.gambleSteps.filter(n => n === 1 || n <= capOf(w, t) - t.lvl);
 function gambleHtml(w) {
     const t = w.tw(ui.gid);
@@ -7191,23 +8464,32 @@ function gambleHtml(w) {
     if (!steps.includes(ui.step))
         ui.step = steps[steps.length - 1];
     const n = ui.step, gate = w.gate(t), top = t.lvl >= TUNE.maxLevel, cost = w.gambleCost(t, n), up = Math.min(capOf(w, t), t.lvl + n), down = Math.max(1, t.lvl - w.gambleDrop(t.lvl)), loses = pt.evo.length && down < EVO_LV[pt.evo.length - 1], safe = w.insure[app.me] > 0;
-    return `${wheelBox(tpic(pt.k, pt.evo))}<div class="wc"><h2>Gamble a level</h2><p class="sub">${name}, level ${t.lvl}</p>${gate || top ? `<p class="does">${top ? 'It is already at the top level.' : 'Choose its evolution before you gamble again.'}</p>${btn('close', 'Back to the tower', { cls: 'btn go big' })}` : `<h4>Play for</h4>${seg('step', steps.map(q => [q, '+' + q, pct(w.gambleOdds(t, q))]), n, '', busy)}<ul class="outs"><li class="good"><b>Green</b> Goes up to level ${up}</li><li class="bad"><b>Red</b> ${safe ? 'Nothing happens, your safety net catches it' : down === t.lvl ? 'Nothing to lose at level 1' : `Drops to level ${down}${loses ? ` and loses ${name}` : ''}`}</li></ul>${btn('spin', busy ? 'Spinning' : `Spin for $${money(cost)}`, { cls: 'btn gold big', dis: busy, poor: w.players[app.me].cash < cost })}`}${verdict(ui.gres, 'Land on green to win.')}</div>`;
+    return `${wheelBox(tpic(pt.k, pt.evo))}<div class="wc"><h2>Gamble a level</h2><p class="sub">${name}, level ${t.lvl}</p>${gate || top ? `<p class="does">${top ? 'It is already at the top level.' : 'Choose its evolution before you gamble again.'}</p>${btn('close', 'Back to the tower', { cls: 'btn go big' })}` : `<h4>Play for</h4>${seg('step', steps.map(q => [q, '+' + q, pct(w.gambleOdds(t, q))]), n, '', busy)}<ul class="outs"><li class="good"><b>Green</b> Goes up to level ${up}</li><li class="bad"><b>Red</b> ${safe ? 'Nothing happens, your safety net catches it' : down === t.lvl ? 'Nothing to lose at level 1' : `Drops to level ${down}${loses ? ` and loses ${name}` : ''}`}</li></ul>${btn('spin', busy ? 'Spinning…' : `Spin for $${money(cost)}`, { cls: 'btn gold big', dis: busy, poor: w.players[app.me].cash < cost })}`}${verdict(ui.gres, 'Land on green to win.')}</div>`;
 }
 function moneyHtml(w) {
     const cash = Math.floor(w.players[app.me].cash), busy = spinning(), st = Math.max(0, Math.floor(cash * ui.stake / 100)), ch = w.wheelOdds(app.me, ui.mult);
-    return `<div class="wb ring"><div class="rg" id="ring" style="--g:${((busy ? wheel.ch : ch) * 360).toFixed(1)}deg"></div><div class="ptr" id="ptr" data-keep></div><div class="hub"><b>${pct(busy ? wheel.ch : ch)}</b><span>to win</span></div></div><div class="wc"><h2>Money wheel</h2><p class="sub">Land in the green to win. Miss and the stake is gone.</p><h4>Stake</h4>${seg('stake', [10, 25, 50, 100].map(n => [n, n === 100 ? 'All' : n + '%', '$' + money(cash * n / 100)]), ui.stake, '', busy)}<h4>Multiply by</h4>${seg('mult', [1.5, 2, 3, 5, 10].map(n => [n, 'x' + n, pct(w.wheelOdds(app.me, n))]), ui.mult, '', busy)}${btn('mwheel', busy ? 'Spinning' : `Spin for $${money(st)}`, { cls: 'btn gold big', dis: busy || st < 1 })}${verdict(ui.mres, st ? `A win pays $${money(st * ui.mult)}.` : 'You need money to spin.')}</div>`;
+    return `<div class="wb ring"><div class="rg" id="ring" style="--g:${((busy ? wheel.ch : ch) * 360).toFixed(1)}deg"></div><div class="ptr" id="ptr" data-keep></div><div class="hub"><b>${pct(busy ? wheel.ch : ch)}</b><span>to win</span></div></div><div class="wc"><h2>Money wheel</h2><p class="sub">Land in the green to win. Miss and the stake is gone.</p><h4>Stake</h4>${seg('stake', [10, 25, 50, 100].map(n => [n, n === 100 ? 'All' : n + '%', '$' + money(cash * n / 100)]), ui.stake, '', busy)}<h4>Multiply by</h4>${seg('mult', [1.5, 2, 3, 5, 10].map(n => [n, 'x' + n, pct(w.wheelOdds(app.me, n))]), ui.mult, '', busy)}${btn('mwheel', busy ? 'Spinning…' : `Spin for $${money(st)}`, { cls: 'btn gold big', dis: busy || st < 1 })}${verdict(ui.mres, st ? `A win pays $${money(st * ui.mult)}.` : 'You need money to spin.')}</div>`;
 }
 function slotsHtml(w) {
     const c = w.slotCost(app.me), busy = performance.now() < reelsDone, s = ui.slot, tot = RANKS.reduce((n, r) => n + r[1], 0);
-    return `<h2>Slots</h2><p class="sub">Every spin gives your whole team a buff for the rest of the game. Mind the curses.</p><div class="reels" id="reels" data-keep></div><p class="res" data-k="${busy ? 'b' : w.buffs.length}">${busy ? 'Spinning' : s ? `<b style="color:${RANKS[s.rank][3]}">${RANKS[s.rank][0]}.</b> ${signed(s.amt)} ${BUFFS.find(b => b[0] === s.stat)[1]}` : 'Good luck.'}</p>${btn('slot', busy ? 'Spinning' : c ? `Spin for $${money(c)}` : 'Spin for free', { cls: 'btn gold big', dis: busy, poor: w.players[app.me].cash < c })}<ul class="odds">${RANKS.map(r => `<li style="--c:${r[3]}"><b>${r[0]}</b> ${(r[1] / tot * 100).toFixed(r[1] < 1 ? 1 : 0)}%</li>`).join('')}</ul>`;
+    return `<h2>Slots</h2><p class="sub">Every spin gives your whole team a buff for the rest of the game. Mind the curses.</p><div class="reels" id="reels" data-keep></div><p class="res" data-k="${busy ? 'b' : w.buffs.length}">${busy ? 'Spinning…' : s ? `<b style="color:${RANKS[s.rank][3]}">${RANKS[s.rank][0]}.</b> ${signed(s.amt)} ${BUFFS.find(b => b[0] === s.stat)[1]}` : 'Good luck.'}</p>${btn('slot', busy ? 'Spinning…' : c ? `Spin for $${money(c)}` : 'Spin for free', { cls: 'btn gold big', dis: busy, poor: w.players[app.me].cash < c })}<ul class="odds">${RANKS.map(r => `<li style="--c:${r[3]}"><b>${r[0]}</b> ${(r[1] / tot * 100).toFixed(r[1] < 1 ? 1 : 0)}%</li>`).join('')}</ul>`;
 }
 function betsHtml(w) {
     const b = w.bets.find(q => q.p === app.me), cash = w.players[app.me].cash + (b ? b.stake : 0), cap = w.betCap(), st = Math.floor(cap * ui.betPart), prep = w.phase === 'prep';
     return `<h2>Bet on round ${w.round + 1}</h2><p class="sub">${prep ? 'Say how the next round will go.' : 'Bets open again when this round ends.'}</p><div class="stack">${[0, 1, 2].map(i => `<button class="row ${ui.betType === i ? 'open' : ''}" data-a="bt:${i}" aria-pressed="${ui.betType === i}"><span class="rc">${icon(['shield', 'clock', 'wall'][i])}</span><span class="rl"><b>${BET_NAMES[i]}</b><i>${BET_TIPS[i]}</i></span><em>pays x${w.betMult(i)}</em></button>`).join('')}</div><h4>Stake</h4>${seg('bp', [[.25, 'Low'], [.5, 'Middle'], [1, 'Most']].map(([f, l]) => [f, l, '$' + money(cap * f)]), ui.betPart)}${btn('bet', b ? `Change the bet to $${money(st)}` : `Bet $${money(st)}`, { cls: 'btn gold big', dis: !prep, poor: cash < st })}<p class="res">A win pays $${money(st * w.betMult(ui.betType))}.</p><div class="two">${btn('rep', ui.repeat ? 'Repeating every round' : 'Repeat every round', { on: ui.repeat })}${btn('unbet', 'Take the bet back', { dis: !b || !prep })}</div>${ui.log.length ? `<p class="log">${ui.log.slice(-6).join(' ')}</p>` : ''}`;
 }
+/** Which towers have done the most damage. */
+function reportHtml(w, n) {
+    const L = w.towers.filter(t => t.dealt > 0).sort((a, b) => b.dealt - a.dealt), all = L.reduce((s, t) => s + t.dealt, 0);
+    return L.length ? `<div class="rep">${L.slice(0, n).map(t => `<div class="rp">${tpic(t.parts[0].k, t.parts[0].evo)}<div><p><b>${t.ult ? 'Ultimate' : towerName(t.parts[0].k, t.parts[0].evo)}</b><span>${money(t.dealt)} damage, ${many(t.kills, 'kill')}</span></p><div class="bar"><u style="width:${(t.dealt / L[0].dealt * 100).toFixed(1)}%"></u></div></div><em>${Math.round(t.dealt / all * 100)}%</em></div>`).join('')}</div>` : '<p class="sub">Your towers have not hit anything yet.</p>';
+}
+function setHtml() {
+    const s = profile.set, slide = (k, name) => { const v = muted ? 0 : Math.round(s[k] * 100); return `<label class="sl"><b>${name}</b><input type="range" min="0" max="100" step="5" value="${v}" data-k="set-${k}" data-set="${k}" style="--v:${v}%"><em>${v ? v + '%' : 'Off'}</em></label>`; };
+    return `<h2>Settings</h2><div class="sets">${slide('sound', 'Sounds')}${slide('music', 'Music')}<div class="sl"><b>Graphics</b>${seg('gfx', [['auto', 'Auto'], ['sharp', 'Sharp'], ['fast', 'Fast']], s.gfx)}</div><div class="sl"><b>Screen shake</b>${seg('shake', [['on', 'On'], ['off', 'Off']], s.shake ? 'on' : 'off')}</div></div><div class="stack">${document.fullscreenEnabled ? btn('full', `${icon('full')}${document.fullscreenElement ? 'Leave full screen' : 'Full screen'}`) : ''}${btn('close', ui.from ? 'Back' : 'Done', { cls: 'btn go big' })}</div>`;
+}
 function endHtml(w) {
-    const won = w.phase === 'won', day = app.daily && w.round >= DAILY.rounds, best = w.towers.slice().sort((a, b) => b.dealt - a.dealt)[0], guest = !!app.net && !app.net.host;
-    return `<h2 class="huge">${won || day ? 'You beat the house' : 'The house wins'}</h2><p class="sub">${day ? `Daily challenge finished on ${w.map.name}.` : won ? `All ${TUNE.rounds} rounds survived on ${w.map.name}.` : `The zombies got through on round ${w.round} of ${w.map.name}.`}</p><div class="sums"><div><b>${money(w.round)}</b><span>rounds</span></div><div><b>${money(w.kills)}</b><span>zombies destroyed</span></div><div class="pt"><b>${icon('plat', 'pl')}${money(ui.earned)}</b><span>platinum earned</span></div></div>${best && best.dealt > 0 ? `<div class="row still">${tpic(best.parts[0].k, best.parts[0].evo)}<span class="rl"><b>${best.ult ? 'Ultimate' : towerName(best.parts[0].k, best.parts[0].evo)}</b><i>Your strongest tower, with ${money(best.dealt)} damage</i></span></div>` : ''}<div class="stack">${won && !day ? btn('free', 'Keep going past round 100', { cls: 'btn go big', dis: guest }) : ''}${app.daily ? '' : btn('restart', 'Play this map again', { cls: won ? 'btn' : 'btn go big', dis: guest })}${btn('shop:power', `${icon('plat', 'pl')}Spend platinum`)}${btn('quit', 'Back to the menu')}</div>`;
+    const won = w.phase === 'won', day = app.daily && w.round >= DAILY.rounds, guest = !!app.net && !app.net.host;
+    return `<h2 class="huge">${won || day ? 'You beat the house' : 'The house wins'}</h2><p class="sub">${day ? `Daily challenge finished on ${w.map.name}.` : won ? `All ${TUNE.rounds} rounds survived on ${w.map.name}.` : `The zombies got through on round ${w.round} of ${w.map.name}.`}</p><div class="sums"><div><b>${money(w.round)}</b><span>rounds</span></div><div><b>${money(w.kills)}</b><span>zombies destroyed</span></div><div class="pt"><b>${icon('plat', 'pl')}${money(ui.earned)}</b><span>platinum earned</span></div></div>${w.towers.some(t => t.dealt > 0) ? reportHtml(w, 3) : ''}<div class="stack">${won && !day ? btn('free', 'Keep going past round 100', { cls: 'btn go big', dis: guest }) : ''}${ui.again && !won ? btn('retry', `Try round ${w.round} again<i>${w.tries > 1 ? `${w.tries} tries left` : 'Last try'}</i>`, { cls: 'btn go big' }) : ''}${app.daily ? '' : btn('restart', ui.again && !won ? 'Start this map over' : 'Play this map again', { cls: won || ui.again ? 'btn' : 'btn go big', dis: guest })}${btn('shop:power', `${icon('plat', 'pl')}Spend platinum`)}${btn('quit', 'Back to the menu')}</div>`;
 }
 // ---- the shop and the encyclopedia, used in the menus and in the game
 function shopHtml() {
@@ -7218,43 +8500,55 @@ function shopHtml() {
     else if (ui.tab === 'perk')
         L = PERKS.map(p => { const n = perkLv(p.id), full = n >= p.max, c = perkPrice(p, n); return item(icon(p.icon), p.name, p.text(Math.min(p.max, n + 1)), `<span class="dots">${Array.from({ length: p.max }, (_, i) => `<u class="${i < n ? 'on' : ''}"></u>`).join('')}</span>${full ? '<em>Finished</em>' : btn('perk:' + p.id, platCost(c), { poor: profile.plat < c, label: `Upgrade ${p.name} for ${c} platinum` })}`); }).join('');
     else
-        L = HEROES.map(d => { const own = profile.heroes.includes(d.id), c = HERO_PRICE[d.id]; return `<div class="item hero" style="--c:${d.color}">${tpic(d.id)}<div><b>${d.name} ${d.title}</b><p>${d.blurb} ${d.how}</p><div class="forms">${heroForms(d.id)}</div></div><div class="buy">${own ? '<em>Yours</em>' : btn('hero:' + d.id, platCost(c), { poor: profile.plat < c, label: `Unlock ${d.name} for ${c} platinum` })}</div></div>`; }).join('');
+        L = HEROES.map(d => { const own = profile.heroes.includes(d.id), c = HERO_PRICE[d.id]; return `<div class="item hero" style="--c:${d.color}" data-tip="tw:${d.id}">${tpic(d.id)}<div><b>${d.name} <span>${d.title}</span></b><p>${d.blurb}</p><div class="minis">${[1, 2, 3].map(n => `<figure>${tpic(d.id, Array(n).fill(0))}<figcaption>Level ${n * 10}</figcaption></figure>`).join('')}</div></div><div class="buy">${own ? `<em class="own">${icon('check')}Unlocked</em>` : btn('hero:' + d.id, platCost(c), { poor: profile.plat < c, label: `Unlock ${d.name} for ${c} platinum` })}</div></div>`; }).join('');
     return `<div class="shead"><div class="chip plat bal">${icon('plat', 'pl')}<b>${money(profile.plat)}</b></div>${seg('tab', [['power', 'Power-ups'], ['perk', 'Upgrades'], ['hero', 'Heroes']], ui.tab)}<p class="sub">${{ power: `Use these in a game, up to ${TUNE.powerLimit} of each.`, perk: 'These help in every game from now on.', hero: 'One hero can join each game.' }[ui.tab]}</p></div><div class="shop" data-k="shop-${ui.tab}">${L}</div>`;
 }
+/** A hero's page: who they are, and the three forms they grow into. */
+function heroPage(k) {
+    const D = TD[k], own = profile.heroes.includes(k), c = HERO_PRICE[k];
+    return `<div class="cx" data-k="cx-${k}"><div class="chead" style="--c:${D.color}">${tpic(k)}<div><h2>${D.name} <span>${D.title}</span></h2><p class="big">${D.blurb}</p><p>${D.how}</p><p class="gw"><b class="good">Good against</b> ${D.good}<br><b class="bad">Struggles with</b> ${D.weak}</p></div><div>${statCells(rawStats(k, []))}<p class="price">Costs $${money(D.cost)} in a game</p>${own ? `<p class="own">${icon('check')}Unlocked</p>` : btn('hero:' + k, `Unlock for ${platCost(c)}`, { cls: 'btn gold', poor: profile.plat < c, label: `Unlock ${D.name} for ${c} platinum` })}</div></div><p class="sub">Heroes gain a level every round. At levels 10, 20 and 30 they change form and learn a new ability.</p><div class="forms3">${[1, 2, 3].map(n => { const evo = Array(n).fill(0), e = evoList(k, evo)[n - 1], A = ABILITIES[HERO_AB[k][n - 1]]; return `<div class="form" style="--c:${e.c}">${tpic(k, evo)}<span class="at">Level ${n * 10}</span><h3>${e.name}</h3><p>${e.desc}</p><div class="abl"><span class="rc">${icon(A.icon)}</span><p><b>${A.name}</b>${A.text} <span class="dim">Every ${A.cd}s.</span></p></div></div>`; }).join('')}</div></div>`;
+}
 function codexHtml(k) {
+    if (TD[k].hero)
+        return heroPage(k);
     const D = TD[k], node = (evo) => { const e = D.tree[nodeIndex(evo.slice(0, -1), evo[evo.length - 1])]; return `<div class="br"><div class="nd" style="--c:${e.c}">${tpic(k, evo)}<b>${e.name}</b><p>${e.desc}</p>${evoFacts(k, evo)}</div>${evo.length < 3 ? `<div class="kids">${node([...evo, 0])}${node([...evo, 1])}</div>` : ''}</div>`; };
-    return `<div class="cx" data-k="cx-${k}"><div class="chead" style="--c:${D.color}">${tpic(k)}<div><h2>${D.name} Tower</h2><p class="big">${D.blurb}</p><p>${D.how}</p><p class="gw"><b class="good">Good against</b> ${D.good}<br><b class="bad">Struggles with</b> ${D.weak}</p></div><div>${statCells(rawStats(k, []))}<p class="price">Costs $${D.cost}</p></div></div><div class="levels"><span>Level 10</span><span>Level 20</span><span>Level 30</span></div><div class="tree">${node([0])}${node([1])}</div></div>`;
+    return `<div class="cx" data-k="cx-${k}"><div class="chead" style="--c:${D.color}">${tpic(k)}<div><h2>${D.name} Tower</h2><p class="big">${D.blurb}</p><p>${D.how}</p><p class="gw"><b class="good">Good against</b> ${D.good}<br><b class="bad">Struggles with</b> ${D.weak}</p></div><div>${statCells(rawStats(k, []))}<p class="price">Costs $${money(D.cost)}</p></div></div><div class="levels"><span>Level 10</span><span>Level 20</span><span>Level 30</span></div><div class="tree">${node([0])}${node([1])}</div></div>`;
 }
 // ---- menus
+const LOGO = `<span class="rr" aria-hidden="true">${'GAMBLE'.split('').map(ch => `<span class="tl">${ch}</span>`).join('')}</span><span class="tdl" aria-hidden="true">Tower Defense</span>`;
+const link = (a, ic, label, badge = '') => `<button class="hl2" data-a="${a}">${icon(ic)}<b>${label}</b>${badge ? `<em>${badge}</em>` : ''}</button>`;
 const back = () => btn('go:menu', `${icon('back')}Menu`, { cls: 'btn ghost' }), page = (key, title, body, side = '') => `<div class="page" data-k="${key}" data-out><header>${back()}<h2>${title}</h2>${side || `<div class="chip plat bal">${icon('plat', 'pl')}<b>${money(profile.plat)}</b></div>`}</header><div class="body">${body}</div></div>`;
 function sceneHtml() {
     switch (app.scene) {
         case 'title': return `<div class="title" data-k="title" data-out><h1 aria-label="Gamble Tower Defense"><span class="rr" aria-hidden="true">${'GAMBLE'.split('').map((ch, i) => `<span class="ltr" style="--i:${i}"><span>${[...'♠7♦A♣K♥Q'].map((_, q, L) => `<b>${L[(q + i * 3) % 8]}</b>`).join('')}<b>${ch}</b></span></span>`).join('')}</span><span class="td" aria-hidden="true">Tower Defense</span></h1><button class="play" data-a="go:menu" aria-label="Play">${icon('play')}</button></div>`;
         case 'menu': {
             const d = dailyGame(), done = profile.daily === today(), g = profile.game, got = profile.feats.length;
-            return `<div class="menu" data-k="menu" data-out><div class="mtop"><h1>Gamble Tower Defense</h1><div class="chip plat bal" id="c-plat">${icon('plat', 'pl')}<b id="n-plat" data-keep></b></div></div>`
-                + `<nav class="ml">${row('go:towers', 'tree', 'Towers', 'All 23, and every evolution')}${row('go:zombies', 'skull', 'Zombies', 'Who is coming, and what they do')}${row('go:feats', 'trophy', 'Achievements', 'Earn platinum', `${got} of ${FEATS.length}`)}</nav>`
-                + `<nav class="mr">${row('go:shop', 'bag', 'Shop', 'Power-ups, upgrades and heroes')}${row(done ? '-' : 'daily', 'day', 'Daily challenge', done ? 'Done. Come back tomorrow' : `${d.map.name}, ${DAILY.rounds} rounds, 8 towers`, done ? '' : `${DAILY.plat} ${icon('plat', 'pl')}`, done ? 'wait' : '')}${row('go:help', 'help', 'How to play')}${row('mute', muted ? 'quiet' : 'sound', muted ? 'Sound is off' : 'Sound is on')}</nav>`
-                + `<div class="mb">${g ? btn('continue', `${icon('save')}<span><b>Continue</b><i>${(MAPS.find(m => m.id === g.map) || MAPS[0]).name}, round ${g.round}</i></span>`, { cls: 'btn cont' }) : ''}<div class="pb"><button class="play s" data-a="solo" aria-label="Play">${icon('play')}</button><button class="coop" data-a="go:coop">${icon('two')}<b>Co-op</b></button></div></div></div>`;
+            return `<div class="menu home" data-k="menu" data-out><div class="hleft"><h1 class="logo" aria-label="Gamble Tower Defense">${LOGO}</h1><div class="hgo"><button class="btn gold hplay" data-a="solo">${icon('play')}<b>Play</b></button><button class="btn hco" data-a="go:coop">${icon('two')}<b>Co-op</b></button>${g ? btn('continue', `${icon('save')}<span><b>Continue</b><i>${(MAPS.find(m => m.id === g.map) || MAPS[0]).name}, round ${g.round}</i></span>`, { cls: 'btn cont' }) : ''}</div>`
+                + `<nav class="hnav" aria-label="Menu">${link('go:towers', 'tree', 'Towers and heroes')}${link('go:zombies', 'skull', 'Zombies')}${link('go:shop', 'bag', 'Shop')}${link('go:feats', 'trophy', 'Achievements', `${got}/${FEATS.length}`)}${link('go:help', 'help', 'How to play')}</nav></div>`
+                + `<div class="htop"><div class="chip plat bal" id="c-plat">${icon('plat', 'pl')}<b id="n-plat" data-keep></b></div>${btn('mute', icon(muted ? 'quiet' : 'sound'), { cls: 'ib', label: muted ? 'Turn sound on' : 'Turn sound off' })}${btn('modal:set', icon('gear'), { cls: 'ib', label: 'Settings' })}</div>`
+                + `<button class="ticket" data-a="${done ? '-' : 'daily'}"${done ? ' disabled' : ''}>${img('m:' + d.map.id)}<span><i>Daily challenge</i><b>${d.map.name}</b><u>${done ? 'Done. Come back tomorrow.' : `${DAILY.rounds} rounds with 8 towers`}</u></span>${done ? `<em>${icon('check')}</em>` : `<em>${icon('plat', 'pl')}${DAILY.plat}</em>`}</button></div>`;
         }
         case 'maps': {
             const D = DIFFS.find(d => d.id === ui.diff), M = GAMEMODES.find(m => m.id === ui.mode), card = (m) => { const b = profile.best[m.id] || {}, top = bestOn(m.id); return `<button class="map" data-a="map:${m.id}"><span class="mp">${img('m:' + m.id)}</span><b>${m.name}</b><i>${m.rule}</i><span class="md">${DIFFS.map(d => `<u class="${(b[d.id] || 0) >= TUNE.rounds ? 'full' : b[d.id] ? 'some' : ''}" style="--c:${d.color}" title="${d.name}: ${b[d.id] ? 'reached round ' + b[d.id] : 'not played'}"></u>`).join('')}<s>${top ? 'Best round ' + top : ''}</s></span></button>`; };
             return page('maps', ui.mapFor === 'solo' ? 'Pick a map' : 'Pick a map for two', `<div class="opts"><div><h4>Difficulty</h4>${seg('diff', DIFFS.map(d => [d.id, d.name]), ui.diff)}<p class="sub">${D.text}. ${D.plat === 1 ? 'Normal' : 'x' + D.plat} platinum.</p></div><div><h4>Mode</h4>${seg('gm', GAMEMODES.map(m => [m.id, m.name]), ui.mode)}<p class="sub">${M.text}${M.plat && M.plat !== 1 ? ` x${M.plat} platinum.` : ''}</p></div></div>` + TIERS.map((T, i) => `<section><h3 style="--c:${T[2]}"><u></u>${T[0]}<span>${T[1] === 1 ? '' : `x${T[1]} platinum`}</span></h3><div class="maps">${MAPS.filter(m => m.tier === i).map(card).join('')}</div></section>`).join(''));
         }
-        case 'towers': return page('towers', 'Towers', `<div class="cls">${CLASSES.map(C => `<div><h3 class="cl">${icon(C.icon)}${C.name}<span>${C.text}</span></h3><div class="picks">${C.ids.map(i => TD[i]).map(d => btn('cx:' + d.id, `${tpic(d.id)}<i>${d.name}</i>`, { cls: 'tw', c: d.color, on: ui.codex === d.id, label: d.name })).join('')}</div></div>`).join('')}</div>${codexHtml(ui.codex)}<p class="sub">Three level 35 towers can fuse into one Ultimate.</p>`);
+        case 'towers': {
+            const cell = (d) => btn('cx:' + d.id, `${tpic(d.id)}<i>${d.name}</i>`, { cls: 'tw' + (d.hero && !profile.heroes.includes(d.id) ? ' lk' : ''), c: d.color, on: ui.codex === d.id, label: d.name }), grp = (ic, name, text, L) => `<h3 class="cl" title="${text}">${icon(ic)}${name}</h3><div class="picks">${L.map(cell).join('')}</div>`;
+            return page('towers', 'Towers and heroes', `<div class="lib"><div class="rail">${grp('star', 'Heroes', 'one can join each game', HEROES)}${CLASSES.map(C => grp(C.icon, C.name, C.text, C.ids.map(i => TD[i]))).join('')}</div><div class="det">${codexHtml(ui.codex)}${TD[ui.codex].hero ? '' : '<p class="sub">Three level 35 towers can fuse into one Ultimate.</p>'}</div></div>`);
+        }
         case 'zombies': return page('zombies', 'Zombies', `<p class="sub">Every ten rounds zombies move up a rank. Their eyes change color, they pay more, and they cost more lives.</p><div class="zs">${Object.keys(ZOMBIES).map(k => `<div class="zb">${img('z:' + k)}<div><b>${ZOMBIES[k].name}</b><p>${ZOMBIES[k].note}</p><p class="dim">From round ${ZOMBIES[k].from}. Costs ${many(ZOMBIES[k].lives, 'life').replace('lifes', 'lives')}.</p></div></div>`).join('')}</div><h3>Bosses</h3><p class="sub">One every ten rounds. Odd ones are tough and even ones are fast. Each has three skulls, and breaking a skull sets off a trick: it calls its pack, raises a shield, shuts down towers or whips the horde into a run.</p><div class="zs">${BOSSES.map((b, i) => `<div class="zb">${img('b:' + i)}<div><b>${b}</b><p class="dim">Round ${(i + 1) * 10}. ${i % 2 ? 'Very fast.' : 'Huge health.'}</p></div></div>`).join('')}</div>`);
         case 'shop': return page('shop', 'Shop', shopHtml(), '<span></span>');
-        case 'feats': return page('feats', 'Achievements', `<div class="shop">${FEATS.map(f => { const got = profile.feats.includes(f.id), n = Math.min(f.goal, stat(f.stat)); return `<div class="item feat ${got ? 'got' : ''}"><span class="rc">${icon(got ? 'check' : 'trophy')}</span><div><b>${f.name}</b><p>${f.text}</p><div class="bar"><u style="width:${n / f.goal * 100}%"></u></div></div><div class="buy"><em>${got ? 'Done' : f.goal > 1 ? `${money(n)} of ${money(f.goal)}` : ''}</em><span class="pc">${platCost(f.plat)}</span></div></div>`; }).join('')}</div>`);
-        case 'help': return page('help', 'How to play', `<div class="help">${[['tree', 'Build', 'Pick a tower on the right, then click beside the road. Zombies walk the road from the red gate. Every one that reaches the end costs lives.'], ['up', 'Level up', 'Towers go up to level 35. At 10, 20 and 30 you choose one of two evolutions, and each one changes how the tower fights.'], ['wheel', 'Gamble a level', 'It costs very little. Pick how many levels to play for and spin. Miss and the tower drops a level, or 2 from level 11, or 3 from level 21. Drop below an evolution and you lose it.'], ['slot', 'Slots', 'Each spin gives a buff for the rest of the game, from Curse to Divine.'], ['cash', 'Money wheel', 'Bet some of your money. Green multiplies it, red takes it.'], ['bet', 'Round bets', 'Before a round, bet that you will clear it without a leak, in time, or far from the end.'], ['bolt', 'Combos', 'Two different towers hitting one zombie can set off a combo, such as Storm then Tide.'], ['plat', 'Platinum', 'Every round you clear pays platinum, with extra for bosses and a big bonus for winning. Spend it in the shop on power-ups, upgrades and heroes.'], ['star', 'Ultimates', 'Three level 35 towers can fuse into one Ultimate that does everything all three did.'], ['skull', 'Win', 'A boss comes every 10 rounds. Beat the one on round 100.']].map(([i, a, b]) => `<div class="item"><span class="rc">${icon(i)}</span><div><b>${a}</b><p>${b}</p></div></div>`).join('')}</div><p class="sub">Space starts a round and changes speed. U levels up, G opens the level wheel, Esc goes back. Scroll to zoom and drag to look around.</p>`);
+        case 'feats': return page('feats', 'Achievements', `<div class="prog"><p><b>${profile.feats.length} of ${FEATS.length}</b> finished</p><div class="bar"><u style="width:${profile.feats.length / FEATS.length * 100}%"></u></div></div><div class="shop">${FEATS.map(f => { const got = profile.feats.includes(f.id), n = Math.min(f.goal, stat(f.stat)); return `<div class="item feat ${got ? 'got' : ''}"><span class="rc">${icon(got ? 'check' : 'trophy')}</span><div><b>${f.name}</b><p>${f.text}</p>${f.goal > 1 && !got ? `<div class="bar"><u style="width:${n / f.goal * 100}%"></u></div>` : ''}</div><div class="buy"><em>${got ? 'Done' : f.goal > 1 ? `${money(n)} of ${money(f.goal)}` : ''}</em><span class="pc">${platCost(f.plat)}</span></div></div>`; }).join('')}</div>`);
+        case 'help': return page('help', 'How to play', `<div class="help">${[['tree', 'Build', 'Pick a tower on the right, then click beside the road. Zombies walk the road from the red gate. Every one that reaches the end costs lives.'], ['up', 'Level up', 'Towers go up to level 35. At 10, 20 and 30 you choose one of two evolutions, and each one changes how the tower fights.'], ['wheel', 'Gamble a level', 'It costs very little. Pick how many levels to play for and spin. Miss and the tower drops a level, or 2 from level 11, or 3 from level 21. Drop below an evolution and you lose it.'], ['slot', 'Slots', 'Each spin gives a buff for the rest of the game, from Curse to Divine.'], ['cash', 'Money wheel', 'Bet some of your money. Green multiplies it, red takes it.'], ['bet', 'Round bets', 'Before a round, bet that you will clear it without a leak, in time, or far from the end.'], ['bolt', 'Combos', 'Two different towers hitting one zombie can set off a combo, such as Storm then Tide.'], ['plat', 'Platinum', 'Every round you clear pays platinum, with extra for bosses and a big bonus for winning. Spend it in the shop on power-ups, upgrades and heroes.'], ['star', 'Ultimates', 'Three level 35 towers can fuse into one Ultimate that does everything all three did.'], ['skull', 'Win', 'A boss comes every 10 rounds. Beat the one on round 100.']].map(([i, a, b]) => `<div class="item"><span class="rc">${icon(i)}</span><div><b>${a}</b><p>${b}</p></div></div>`).join('')}</div><div class="keys">${[['Space', 'Start a round, or change speed'], ['F', 'Hide or show the tower menu'], ['Z', 'Take back the tower you just built'], ['U', 'Level up'], ['G', 'Gamble a level'], ['1 or 2', 'Pick an evolution'], ['Delete', 'Sell'], ['Shift', 'Hold it to build several'], ['M', 'Sound on or off'], ['Esc', 'Go back'], ['Scroll', 'Zoom'], ['Drag', 'Look around']].map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('')}</div>`);
         case 'coop': {
             const c = ui.coop, box = (t, b) => `<h4>${t}</h4>${b}`;
-            return page('coop', 'Co-op', `<div class="narrow"><p class="sub">Two players share lives. Each has their own money and towers, and you can send each other money.</p>${!c.mode ? `<div class="stack">${row('cc:local', 'swap', 'Same computer', 'Take turns with the Tab key')}${row('cc:host', 'two', 'Host online', 'Send a friend a code')}${row('cc:join', 'two', 'Join online', 'Paste a code from a friend')}</div>` : c.mode === 'host' ? box('1. Send this code to your friend', `<textarea readonly id="c1">${c.code || 'Making your code'}</textarea>${btn('cc:copy', 'Copy the code')}`) + box('2. Paste the code they send back', `<textarea id="c2"></textarea>${btn('cc:accept', 'Connect', { cls: 'btn go big' })}`) : box("1. Paste the host's code", `<textarea id="c2"></textarea>${btn('cc:answer', 'Make my code', { cls: 'btn go' })}`) + box('2. Send this code back, then wait', `<textarea readonly id="c1">${c.code}</textarea>${btn('cc:copy', 'Copy the code')}`)}<p class="res">${c.msg}</p></div>`);
+            return page('coop', 'Co-op', `<div class="narrow"><p class="sub">Two players share lives. Each has their own money and towers, and you can send each other money.</p>${!c.mode ? `<div class="stack">${row('cc:local', 'swap', 'Same computer', 'Take turns with the Tab key')}${row('cc:host', 'two', 'Host online', 'Send a friend a code')}${row('cc:join', 'two', 'Join online', 'Paste a code from a friend')}</div>` : c.mode === 'host' ? box('1. Send this code to your friend', `<textarea readonly id="c1" aria-label="Your code">${c.code || 'Making your code…'}</textarea>${btn('cc:copy', 'Copy the code')}`) + box('2. Paste the code they send back', `<textarea id="c2" aria-label="Their code" autocomplete="off" spellcheck="false"></textarea>${btn('cc:accept', 'Connect', { cls: 'btn go big' })}`) : box("1. Paste the host's code", `<textarea id="c2" aria-label="Their code" autocomplete="off" spellcheck="false"></textarea>${btn('cc:answer', 'Make my code', { cls: 'btn go' })}`) + box('2. Send this code back, then wait', `<textarea readonly id="c1" aria-label="Your code">${c.code}</textarea>${btn('cc:copy', 'Copy the code')}`)}<p class="res">${c.msg}</p></div>`);
         }
     }
     return '';
 }
 // PROTOTYPE - NOT FOR PRODUCTION. Wires everything together: the loop, the mouse and keys, and what happens on screen.
-const app = { scene: 'title', world: null, me: 0, local: false, net: null, pal: {}, daily: false, sel: 0, placing: '', aim: '', hover: null, hoverTower: 0, speed: 1, streak: 0, dirty: true };
+const app = { scene: 'title', world: null, me: 0, local: false, net: null, pal: {}, daily: false, sel: 0, placing: '', aim: '', hover: null, hoverTower: 0, hoverZ: 0, low: 0, speed: 1, streak: 0, dirty: true };
 let R, R2 = null, live = [], acc = 0, lastT = 0, clock = 0, netT = 0, outbox = [], count = {}, countT = 0, refused = 9, ghost = [0, 0];
 const guest = () => !!app.net && !app.net.host;
 // ---- what happens on screen when something happens in the battle
@@ -7370,8 +8664,9 @@ function onEvent(e) {
                 break;
             plus('kills');
             if (e[5] > 0) {
-                say(x, z, '+$' + money(e[5]), '#ffd66b', boss);
-                if (boss || e[3] === 'gold' || Math.random() < .5) {
+                if (boss || e[3] === 'gold')
+                    say(x, z, '+$' + money(e[5]), '#ffd66b', boss);
+                if (boss || e[3] === 'gold' || Math.random() < .12) {
                     const [a, b] = pageAt(x, .8, z);
                     coins(a, b, boss ? 16 : e[3] === 'gold' ? 6 : 1);
                 }
@@ -7435,6 +8730,25 @@ function onEvent(e) {
             break;
         case 'ring':
             ring(x, z, e[3], e[4]);
+            break;
+        case 'bite':
+            burst(x, .7, z, '#ffffff', 5, 1.6, .1);
+            ring(x, z, .7 * e[3], e[4], .22);
+            sfx('pop');
+            break;
+        case 'suck':
+            ring(x, z, e[3], e[4], .4);
+            ring(x, z, e[3] * .6, '#ffffff', .25);
+            sfx('zap');
+            break;
+        case 'burst':
+            burst(x, .9, z, '#cfeeff', 12, 2.2, .11);
+            ring(x, z, e[3], '#bfe8ff', .3);
+            sfx('pop');
+            break;
+        case 'toot':
+            dust(x, z, 8, 1.6);
+            sfx('toot');
             break;
         case 'nova':
             ring(x, z, e[3], e[4], .6, .22);
@@ -7595,8 +8909,16 @@ function onEvent(e) {
             countUp();
             ui.modal = 'end';
             app.placing = app.aim = '';
-            if (!app.net && !app.daily) {
-                profile.game = null;
+            ui.again = '';
+            let back = null;
+            if (n === 'over' && !app.net && !app.daily && w.tries > 0 && w.mark) {
+                back = JSON.parse(w.mark);
+                back.tries = w.tries - 1;
+                back.lives = Math.max(back.lives, Math.ceil(w.diff.lives * TUNE.tryLives));
+                ui.again = JSON.stringify(back);
+            }
+            if (!app.net && !app.daily && !app.local) {
+                profile.game = back;
                 keep();
             }
             if (n === 'won') {
@@ -7755,10 +9077,13 @@ function loadMap(w) { const m = w.map; if (shown !== m.id) {
     shown = m.id;
     const [a, b] = paintMap(m, w.roads);
     R.ground(a, b);
-    R.sunC = m.theme.sun;
-    R.amb = m.theme.amb;
+    const dim = m.mech === 'dark' || m.mech === 'grotto';
+    R.sunC = m.theme.sun.map((q, i) => dim ? q + .25 : q * .75 + [.42, .38, .32][i]);
+    R.amb = m.theme.amb.map((q, i) => dim ? q + .14 : q * .5 + [.3, .31, .36][i]);
+    R.fog = [0, 0, 0];
+    R.gloss = { tile: .9, metal: .7, ice: 1, swamp: .35, rock: .25, grass: .06, sand: .1 }[m.theme.pattern];
 } scenery(w); }
-function scenery(w) { R.clearStatic(); live = placeProps(R.spen, w.map, w); }
+function scenery(w) { R.clearStatic(); R.table = w === demo; live = placeProps(R.spen, w.map, w, R.table); }
 function go(s) {
     const was = app.scene;
     app.scene = s;
@@ -7777,6 +9102,8 @@ function go(s) {
     for (const id of ['side', 'hud', 'dock'])
         if (s !== 'game')
             patch(id, '');
+    ui.drawer = false;
+    shell();
     layout();
 }
 /** Change scene behind a closing and opening shutter. */
@@ -7785,13 +9112,13 @@ function quit() { ui.modal = ''; if (app.net) {
     app.net.close();
     app.net = null;
 } app.world = null; app.me = 0; app.local = false; flush(); go('menu'); }
-function layout() { const r = $('stage').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); R.resize(r.width * d, r.height * d); const ov = $('ov'); ov.width = r.width * d; ov.height = r.height * d; if (app.scene === 'game')
-    R.fit();
-else {
+/** Is the tower menu tucked away? It slides back over the map when asked for, or when a tower is chosen. */
+const wide = () => app.scene === 'game' && !profile.pinned, drawer = () => wide() && !app.placing && !app.aim && (ui.drawer || !!app.sel);
+function shell() { const c = document.body.classList; c.toggle('wide', wide()); c.toggle('drawer', drawer()); c.toggle('card', app.scene === 'game' && !!app.world && !!app.sel && !!app.world.tw(app.sel)); }
+function layout() { const r = $('stage').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); const hh = r.height * d, g = profile.set.gfx === 'fast' ? 2 : profile.set.gfx === 'sharp' ? 0 : app.low; R.resize(r.width * d, hh, g ? Math.round(Math.min(Math.max(hh, TUNE.sharp), hh * 2) * [1, .72, .5][g]) : 0); const ov = $('ov'); ov.width = r.width * d; ov.height = r.height * d; if (app.scene !== 'game') {
     R.zoom = 1;
     R.pan = [0, 0];
-    R.fit();
-} }
+} R.fit(Math.min(.14, 62 / r.height), Math.min(.12, 58 / r.height)); }
 // ---- the battle going on behind the menus
 let demo = null;
 function makeDemo() {
@@ -7806,7 +9133,7 @@ function makeDemo() {
             if (d > 1.7 && d < 2.8 && Math.hypot(x, z) > 5.4 && !(z > 1 && Math.abs(x) < 8) && spots.every(q => Math.hypot(q[0] - x, q[1] - z) > 4.1))
                 spots.push([x, z]);
         }
-    const ks = [['frost', [0, 0]], ['fire', [0, 1]], ['gale', [0]], ['cards', [0]], ['storm', [0]], ['prism', [1]], ['dice', [0]], ['venom', [0, 1]], ['void', [0, 1]], ['swarm', [0]], ['light', [0]], ['thorn', [1]], ['hawk', [0]], ['tide', [0]]];
+    const ks = [['frost', [0, 0]], ['fire', [0, 1]], ['gale', [0]], ['cards', [0]], ['storm', [0]], ['prism', [1]], ['bandit', [0]], ['bubble', [0]], ['train', [0]], ['knight', [1]], ['light', [0]], ['thorn', [1]], ['hawk', [0]], ['tide', [0]]];
     spots.slice(0, ks.length).forEach(([x, z], i) => w.addTower(ks[i][0], x, z, 0, 8 + i, ks[i][1], 0));
     w.syncUnits();
     w.ev = [];
@@ -7856,6 +9183,14 @@ function runCam(dt) {
     const k = 1 - Math.pow(.00002, dt);
     R.zoom += (cam.z - R.zoom) * k;
     R.pan = [R.pan[0] + (cam.x - R.pan[0]) * k, R.pan[1] + (cam.y - R.pan[1]) * k];
+    // when a card slides over the tower that was just chosen, the map moves aside so the tower can still be seen
+    const t = app.scene === 'game' && app.world && app.sel && !app.placing && !app.aim ? app.world.tw(app.sel) : undefined, W = $('gl').clientWidth;
+    let aside = 0;
+    if (t) {
+        const u = (R.project(t.x + 1, 0, t.z)[0] - R.project(t.x, 0, t.z)[0]) * W;
+        aside = Math.max(0, (R.project(t.x, 0, t.z)[0] * W + R.slide * u - ($('side').offsetLeft - $('stage').offsetLeft - 70)) / u);
+    }
+    R.slide += (aside - R.slide) * (calm ? 1 : Math.min(1, dt * 7));
     R.view();
 }
 // ---- drawing the battle
@@ -7903,6 +9238,14 @@ function orbiter(p, k, x, y, z, a, t, c) {
                 p.put('pyr', 0, .3, 0, .12, .2, .12, '#b8ff9a', .4);
             }
             break;
+        case 'magnet':
+            p.rx(1.57);
+            gearAt(p, .34, '#9aa0ae', '#ff5a4a', t * 5);
+            break;
+        case 'knight':
+            p.rx(1.4);
+            swordAt(p, .9, '#ffd24a', .2);
+            break;
         default:
             p.ry(t * 3);
             p.put('gem', 0, 0, 0, .42, .6, .42, c, 1.1);
@@ -7912,16 +9255,17 @@ function drawWorld(w, dt) {
     const t = clock, T = w.map.theme, p = R.pen, play = app.scene === 'game', dark = w.map.mech === 'dark';
     R.begin();
     R.time = t;
-    R.fov = .62;
+    R.fov = play ? TUNE.viewFov : .62;
     let lamps = 0;
     if (w.map.mech !== 'grotto')
         for (const [x, z] of w.lamps) {
             if (w.towers.some(q => Math.hypot(q.x - x, q.z - z) < 1.15))
                 continue;
-            R.orb(x, 1.7, z, 1.2, T.lamp, .26);
-            R.glow(x, z, 1.7, T.lamp, .1);
+            R.orb(x, 1.7, z, .9, T.lamp, dark ? .26 : .1);
+            if (dark)
+                R.glow(x, z, 1.7, T.lamp, .12);
             if (lamps++ < 11)
-                R.light(x, 1.6, z, dark ? 5.5 : 4.5, T.lamp, dark ? 2.6 : 1.4);
+                R.light(x, 1.6, z, dark ? 5.5 : 3.5, T.lamp, dark ? 2.2 : .45);
         }
     for (const [k, x, z, s, yaw] of live)
         drawProp(p, k, x, z, s, yaw, T, t);
@@ -7969,12 +9313,13 @@ function drawWorld(w, dt) {
             if (q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 4)
                 near++;
         const dim = 1 / (1 + .3 * near);
-        R.glow(o.x, o.z, 1.9, c, .3 * dim);
-        R.ring(o.x, o.z, 1.2, w.players.length > 1 ? (o.p ? '#ff8ad0' : '#8ad8ff') : c, .4, .1, 0);
+        R.glow(o.x, o.z, 1.7, c, .06 * dim);
+        if (w.players.length > 1)
+            R.ring(o.x, o.z, 1.2, o.p ? '#ff8ad0' : '#8ad8ff', .4, .1, 0);
         if (o.fire > 0)
-            R.orb(o.x, 2.4, o.z, .8, c, .26 * dim);
+            R.orb(o.x, 2.4, o.z, .7, c, .14 * dim);
         if (R.lights.length < 25)
-            R.light(o.x, 2, o.z, 3.4, c, (o.fire > 0 ? 1.3 : .8) * dim);
+            R.light(o.x, 2, o.z, 3.4, c, (o.fire > 0 ? .35 : .12) * dim);
         if (o.jam > 0) {
             R.ring(o.x, o.z, 1.3, '#ff3b4e', 1, .12, 8);
             R.orb(o.x, 2.2, o.z, .6, '#ff3b4e', .5 + .5 * Math.sin(t * 20));
@@ -7984,8 +9329,6 @@ function drawWorld(w, dt) {
             if (Math.random() < dt * 6)
                 burst(o.x, .4, o.z, '#ffe14a', 1, 1, .08, { g: -3 });
         }
-        if (o.lvl >= 30)
-            R.beam(o.x, o.z, .7, 3.8, c, .24 * dim);
         if (o.lock > 0)
             R.ring(o.x, o.z, 1.5, '#ffc53d', 1, .12, 6);
         o.parts.forEach((q, i) => { const s = w.stats(o, i), qc = w.color(q); for (let j = 0; j < s.orb; j++) {
@@ -8023,14 +9366,16 @@ function drawWorld(w, dt) {
             e.x += (o.nx - e.x) * Math.min(1, dt * 14);
             e.z += (o.nz - e.z) * Math.min(1, dt * 14);
         }
-        if (e.x < -90)
+        if (Math.abs(e.x) > TUNE.gateX + 1.1 || Math.abs(e.z) > TUNE.gateZ + 1.1)
             continue;
         const a = zSeen.get(e.id)?.a ?? 9, pop = calm ? 1 : easeBack(a / (e.boss ? .8 : .35)), lift = e.lift > 0 ? Math.sin(Math.min(1, e.lift * 2) * Math.PI / 2) * .9 : 0;
-        drawZombie(p, e, t * (play ? app.speed : 1), { s: Math.max(.05, pop), y: lift, spin: e.lift > 0 && e.k !== 'flyer' ? t * 5 : 0 });
+        drawZombie(p, e, t * (play ? app.speed : 1), { s: Math.max(.05, pop), y: lift, spin: e.bub > 0 ? Math.sin(t * 2 + e.id) * .8 : e.lift > 0 && e.k !== 'flyer' ? t * 5 : 0 });
         if (e.under > 0)
             continue;
+        if (e.bub > 0)
+            R.bubble(e.x, .8 * e.size + lift, e.z, 1.05 * e.size + .1, '#bfe6ff', 1.3);
         const g = e.k === 'gold' ? '#ffd24a' : TIER_COL[e.tier - 1] || '#ffffff';
-        R.ring(e.x, e.z, .5 * e.size, e.boss ? '#ff3b4e' : g, e.boss ? 1 : .35, .14, e.boss ? 10 : 0);
+        R.ring(e.x, e.z, .5 * e.size, e.boss ? '#ff3b4e' : g, e.boss ? 1 : .16, .14, e.boss ? 10 : 0);
         if (e.boss) {
             if (R.lights.length < 28)
                 R.light(e.x, 2, e.z, 6, g, 2);
@@ -8146,14 +9491,13 @@ function drawWorld(w, dt) {
     // gates, portals and each map's own trick
     for (const Q of w.roads) {
         const s = Q.at(outIn(Q, 1));
-        R.light(s.x, 1.5, s.z, 4, '#ff3b4e', 1);
+        R.light(s.x, 1.5, s.z, 4, '#ff3b4e', .4);
         if (Q.lines.length > 1)
             for (const q of [Q.lines[0][Q.lines[0].length - 1], Q.lines[1][0]]) {
                 R.beam(q[0], q[1], 1.1, 4, '#b04dff', .8);
                 R.ring(q[0], q[1], 1.1, '#c77dff', 1, .3, 6);
             }
         const e = Q.at(outIn(Q, -1));
-        R.beam(e.x, e.z, 1.2, 3.4, '#3dffb0', .3);
     }
     if (play && w.phase === 'prep')
         for (const g of w.gates(w.round + 1)) {
@@ -8214,13 +9558,18 @@ function drawWorld(w, dt) {
                 if (o.p === app.me)
                     R.ring(o.x, o.z, 1.5, '#ffc53d', .6, .1, 6);
     }
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 12; i++) {
         const q = (t * .06 + i * .137) % 1;
-        R.orb(Math.sin(i * 12.9) * 19, .3 + q * 4, Math.cos(i * 7.7) * 13 + Math.sin(t + i) * .4, .13, T.glow, .7 * Math.sin(q * 3.14));
+        R.orb(Math.sin(i * 12.9) * 19, .3 + q * 4, Math.cos(i * 7.7) * 13 + Math.sin(t + i) * .4, .13, T.glow, .3 * Math.sin(q * 3.14));
     }
     R.shake *= Math.pow(.02, dt);
-    if (R.shake < .004)
+    if (R.shake < .004 || !profile.set.shake)
         R.shake = 0;
+    if (!calm)
+        for (let i = 0; i < 10; i++) {
+            const a = i * 2.399, r = 4 + (i * 7.3) % 22, x = Math.cos(a + t * .03) * r * 1.1 + Math.sin(t * .4 + i) * .6, z = Math.sin(a + t * .03) * r * .8, y = 1 + (i % 5) * .6 + Math.sin(t * .7 + i * 2) * .5;
+            R.orb(x, y, z, .16, i % 3 ? T.glow : T.lamp, .35 + .35 * Math.sin(t * 1.7 + i * 3));
+        }
     R.render();
 }
 /** The moving part of each map's special rule. */
@@ -8253,7 +9602,7 @@ function trick(w, t, dt) {
     if (fx.tide < 2.6) {
         fx.tide += dt;
         const k = fx.tide / 2.6, z = 18 - Math.sin(k * Math.PI) * 15;
-        for (let i = -28; i <= 28; i++) {
+        for (let i = -38; i <= 38; i++) {
             const q = z + Math.sin(i * .6 + t * 3) * .5;
             p.at(i, .2, q, 0);
             p.box(0, 0, 0, 1.05, .4 * Math.sin(k * Math.PI) + .06, .5, i % 2 ? '#eaf6ff' : '#8fd0ff', .5);
@@ -8290,7 +9639,10 @@ function drawOverlay(w, dt) {
         const v = feels.get(t.id);
         if (v && v.drop < FALL)
             continue;
-        const gt = t.p === app.me && w.gate(t), [x, y] = at(t.x, 0, t.z + 1.1), s = gt ? 'Evolve' : t.ult ? 'Ultimate' : String(t.lvl);
+        const gt = t.p === app.me && w.gate(t);
+        if (!gt && t.id !== app.sel && t.id !== app.hoverTower)
+            continue;
+        const [x, y] = at(t.x, 0, t.z + 1.1), s = gt ? 'Evolve' : t.ult ? 'Ultimate' : String(t.lvl);
         c.font = `700 ${11 * u}px ${FONT}`;
         const bw = c.measureText(s).width + 12 * u, lift = gt && !calm ? Math.abs(Math.sin(clock * 5)) * 4 * u : 0;
         c.fillStyle = gt ? '#ffc53d' : '#12141fd9';
@@ -8311,6 +9663,37 @@ function drawOverlay(w, dt) {
         c.fill();
         c.fillStyle = '#f2f4fb';
         c.fillText(n, x, y + u);
+    }
+    // the zombie under the mouse says what it is and how much it has left
+    app.hoverZ = 0;
+    if (app.hover && !app.hoverTower && !app.placing && !app.aim) {
+        const b = cv.getBoundingClientRect(), mx = (lastX - b.left) * W / b.width, my = (lastY - b.top) * H / b.height;
+        let best = 20 * u, pick = null;
+        for (const e of w.enemies) {
+            if (e.x < -90 || e.under > 0)
+                continue;
+            const [x, y] = at(e.x, .8 * e.size, e.z), d = Math.hypot(x - mx, y - my) / Math.sqrt(e.size);
+            if (d < best) {
+                best = d;
+                pick = e;
+            }
+        }
+        if (pick) {
+            const e = pick, n = e.boss || ZOMBIES[e.k].name, h = `${money(Math.max(1, Math.ceil(e.hp + Math.max(0, e.shield))))} health`, [x, y] = at(e.x, 2.5 * e.size + (e.k === 'flyer' ? 1 : 0), e.z);
+            app.hoverZ = e.id;
+            c.font = `700 ${12.5 * u}px ${FONT}`;
+            const a = c.measureText(n).width, q = c.measureText(h).width, bw = a + q + 30 * u, l = clamp(x - bw / 2, 6 * u, W - bw - 6 * u);
+            c.fillStyle = '#12141fe8';
+            c.beginPath();
+            c.roundRect(l, y - 13 * u, bw, 26 * u, 8 * u);
+            c.fill();
+            c.textAlign = 'left';
+            c.fillStyle = '#f2f4fb';
+            c.fillText(n, l + 11 * u, y + u);
+            c.fillStyle = TIER_COL[e.tier - 1] || '#ffffff';
+            c.fillText(h, l + a + 19 * u, y + u);
+            c.textAlign = 'center';
+        }
     }
     for (const t of fx.texts) {
         t.t += dt;
@@ -8344,8 +9727,8 @@ function makePic(key) {
     else {
         if (!R2) {
             R2 = new Renderer(document.createElement('canvas'), true);
-            R2.sunC = [.8, .75, .68];
-            R2.amb = [.3, .3, .4];
+            R2.sunC = [1.15, 1.08, .98];
+            R2.amb = [.46, .46, .56];
             R2.sun = norm3([.5, 1, .9]);
             R2.sat = 1.2;
         }
@@ -8376,15 +9759,32 @@ function runPics() { const end = performance.now() + (app.scene === 'game' ? 4 :
 } }
 // ---- the loop
 function frame(now) { requestAnimationFrame(frame); step(Math.min(.1, (now - lastT) / 1000 || 0)); lastT = now; }
-let paintT = 0;
+let paintT = 0, speedT = -4, speedN = 0;
+/** On a slow computer, draw a smaller picture so that the game stays smooth. */
+function watchSpeed(dt) { if (profile.set.gfx !== 'auto' || app.low > 1 || document.hidden) {
+    speedT = -2;
+    speedN = 0;
+    return;
+} if ((speedT += dt) < 0)
+    return; speedN++; if (speedT < 4)
+    return; if (speedN / speedT < 38) {
+    app.low++;
+    layout();
+    speedT = -2;
+}
+else
+    speedT = 0; speedN = 0; }
+const mood = () => { const w = app.world; return app.scene !== 'game' || !w || w.phase === 'over' || w.phase === 'won' ? 0 : w.phase === 'prep' ? 1 : w.enemies.some(e => e.boss) ? 3 : 2; };
 function step(dt) {
+    watchSpeed(dt);
+    tickMusic(mood());
     clock += dt;
     refused += dt;
     runTimers(dt);
     runCam(dt);
     const w = app.world;
     if (app.scene === 'game' && w) {
-        const still = (ui.modal === 'pause' || ui.modal === 'end') && !app.net;
+        const still = ['pause', 'end', 'set', 'report'].includes(ui.modal) && !app.net;
         if (!guest() && !still) {
             acc += dt * app.speed;
             let n = 0;
@@ -8407,6 +9807,7 @@ function step(dt) {
                 app.net.send(snapshot(w, outbox.splice(0), app.speed));
             }
         }
+        shell();
         trackTowers(w, dt);
         trackZombies(w, dt);
         drawWorld(w, dt);
@@ -8426,8 +9827,9 @@ function step(dt) {
     else if (demo) {
         tickDemo(Math.min(dt, .05));
         const a = calm ? 0 : Math.sin(clock * .11) * .34;
-        R.tgt = [0, .4, .6];
-        R.eye = [Math.sin(a) * 23, 14.5, Math.cos(a) * 23];
+        const sx = app.scene === 'menu' ? -6.5 : 0;
+        R.tgt = [sx, .4, .6];
+        R.eye = [Math.sin(a) * 25 + sx, 17, Math.cos(a) * 25];
         drawWorld(demo, dt);
         drawOverlay(demo, dt);
         roll('n-plat', profile.plat, money);
@@ -8480,7 +9882,13 @@ function placeTip() {
 function act(a) {
     const i = a.indexOf(':'), c = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1), w = app.world;
     app.dirty = true;
-    if (!['level', 'gamble', 'spin', 'evo', 'sell', 'start', 'buy', 'perk', 'hero', 'modal', 'close', 'desel', 'sel', 'pause', 'tray', 'tree', 'power', 'ab', '-'].includes(c))
+    if (c === 'restart' && ui.modal === 'pause' && !ui.sure) {
+        ui.sure = true;
+        sfx('click');
+        return;
+    }
+    ui.sure = false;
+    if (!['level', 'gamble', 'spin', 'evo', 'sell', 'start', 'buy', 'perk', 'hero', 'modal', 'close', 'desel', 'sel', 'pause', 'tray', 'drawer', 'pin', 'undo', 'tree', 'power', 'ab', '-'].includes(c))
         sfx('click');
     switch (c) {
         case 'go':
@@ -8600,12 +10008,36 @@ function act(a) {
                 app.placing = '';
                 refuse('Not enough money');
             }
+            if (app.placing)
+                ui.drawer = false;
             break;
         case 'sel':
             select(+v);
             break;
         case 'desel':
             select(0);
+            ui.drawer = false;
+            break;
+        case 'drawer':
+            if (drawer()) {
+                ui.drawer = false;
+                select(0);
+                sfx('close');
+            }
+            else {
+                ui.drawer = true;
+                sfx('open');
+            }
+            break;
+        case 'pin':
+            profile.pinned = v !== '0';
+            ui.drawer = false;
+            if (!profile.pinned)
+                select(0);
+            keep();
+            sfx(profile.pinned ? 'open' : 'close');
+            shell();
+            layout();
             break;
         case 'level':
             issue({ t: 'level', id: app.sel, n: +v || 1 });
@@ -8636,16 +10068,22 @@ function act(a) {
         case 'spin':
             issue({ t: 'gamble', id: ui.gid, n: ui.step });
             break;
-        case 'sell': {
-            const t = w && w.tw(app.sel);
+        case 'sell':
+        case 'undo': {
+            const t = w && (c === 'sell' ? w.tw(app.sel) : w.towers.filter(q => q.p === app.me && w.fresh(q)).pop());
             if (t && t.p === app.me) {
-                const [x, y] = pageAt(t.x, 1.2, t.z);
+                const [x, y] = pageAt(t.x, 1.2, t.z), name = towerName(t.parts[0].k, t.parts[0].evo);
                 if (issue({ t: 'sell', id: t.id })) {
                     coins(x, y, 8);
                     sfx('sell');
-                    select(0);
+                    if (app.sel === t.id || c === 'sell')
+                        select(0);
+                    if (c === 'undo')
+                        toast(`${name} taken back.`, '', icon('undo'));
                 }
             }
+            else if (c === 'undo')
+                refuse('Nothing to take back');
             break;
         }
         case 'fuse': {
@@ -8701,8 +10139,11 @@ function act(a) {
             }
             if (ui.modal === v)
                 shutBox();
-            else
+            else {
+                const was = ui.modal;
                 openBox(v);
+                ui.from = was === 'pause' || was === 'end' ? was : '';
+            }
             break;
         case 'close':
             shutBox();
@@ -8745,7 +10186,32 @@ function act(a) {
             break;
         case 'mute':
             muted = !muted;
-            localStorage.setItem('gtd-mute', muted ? '1' : '0');
+            try {
+                localStorage.setItem('gtd-mute', muted ? '1' : '0');
+            }
+            catch { /* blocked */ }
+            volume();
+            break;
+        case 'gfx':
+            profile.set.gfx = v;
+            app.low = 0;
+            speedT = -2;
+            speedN = 0;
+            keep();
+            layout();
+            break;
+        case 'shake':
+            profile.set.shake = v === 'on';
+            keep();
+            break;
+        case 'full':
+            try {
+                const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+                p.catch(() => refuse('Full screen is not allowed here'));
+            }
+            catch {
+                refuse('Full screen is not allowed here');
+            }
             break;
         case 'free':
             issue({ t: 'free' });
@@ -8760,6 +10226,12 @@ function act(a) {
         case 'quit':
             travel(quit);
             break;
+        case 'retry':
+            if (ui.again) {
+                const o = JSON.parse(ui.again), got = ui.earned;
+                travel(() => { startGame(o.map, o.players.length, {}, 1, World.load(o)); ui.earned = got; later(.9, () => banner(`Round ${o.round + 1} again`, o.tries ? `${o.tries} ${o.tries > 1 ? 'tries' : 'try'} left` : 'This is your last try')); });
+            }
+            break;
         case 'cc':
             coopAct(v);
             break;
@@ -8767,7 +10239,7 @@ function act(a) {
 }
 function shutBox() { if (ui.modal === 'end')
     return; if (ui.modal)
-    sfx('close'); ui.modal = ''; }
+    sfx('close'); ui.modal = ui.modal === 'pause' ? '' : ui.from; ui.from = ''; }
 function bought(name) { sfx('buy'); toast(`${name} is yours.`, 'good', icon('check')); for (const e of Array.from(document.querySelectorAll('.bal')))
     bump(e, 1.12); if (lastBtn)
     bump(lastBtn.closest('.item'), 1.03); }
@@ -8784,7 +10256,7 @@ function usePower(id) { const P = PW[id], w = app.world; if (!w || !have(id))
     sfx('pick');
 }
 else
-    issue({ t: 'power', k: id, x: 0, z: 0 }); }
+    issue({ t: 'power', k: id, x: 0, z: 0 }); ui.drawer = false; }
 async function coopAct(v) {
     const c = ui.coop, show = () => { app.dirty = true; }, val = () => $('c2').value;
     try {
@@ -8952,6 +10424,7 @@ function listen() {
         if (!t) {
             pan = true;
             ui.tray = false;
+            ui.drawer = false;
         }
     });
     cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -8963,6 +10436,15 @@ function listen() {
             tipAt = clock + .14;
         tipEl = t;
     } });
+    document.addEventListener('input', e => { const el = e.target, k = el.dataset && el.dataset.set; if (!k)
+        return; profile.set[k] = +el.value / 100; if (muted && +el.value) {
+        muted = false;
+        try {
+            localStorage.setItem('gtd-mute', '0');
+        }
+        catch { /* blocked */ }
+    } keep(); volume(); app.dirty = true; if (k === 'sound')
+        sfx('pick'); });
     document.addEventListener('keydown', e => {
         const b = document.activeElement;
         if (b && b.tagName === 'TEXTAREA')
@@ -8979,7 +10461,9 @@ function listen() {
             return act('go:menu');
         }
         if (app.scene !== 'game') {
-            if (e.key === 'Escape' && app.scene !== 'title') {
+            if (e.key === 'Escape' && ui.modal)
+                shutBox();
+            else if (e.key === 'Escape' && app.scene !== 'title') {
                 sfx('close');
                 go('menu');
             }
@@ -9023,8 +10507,28 @@ function listen() {
                 ui.tray = false;
             else if (app.sel)
                 select(0);
+            else if (drawer()) {
+                ui.drawer = false;
+                sfx('close');
+            }
             else
                 openBox('pause');
+        }
+        else if (e.metaKey || e.ctrlKey || e.altKey)
+            return;
+        else if (e.key.toLowerCase() === 'z' && !ui.modal)
+            act('undo');
+        else if (e.key.toLowerCase() === 'm')
+            act('mute');
+        else if ((e.key === 'Backspace' || e.key === 'Delete') && app.sel && !ui.modal)
+            hit('sell');
+        else if ((e.key === '1' || e.key === '2') && app.sel && !ui.modal)
+            hit('evo:' + (+e.key - 1));
+        else if (e.key.toLowerCase() === 'f' && !ui.modal && !e.metaKey && !e.ctrlKey) {
+            if (profile.pinned)
+                act('pin:0');
+            else
+                act('drawer');
         }
     });
 }

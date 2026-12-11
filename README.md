@@ -1,6 +1,6 @@
 # Gamble Tower Defense
 
-A neon tower defense game where you can gamble on almost everything. Hold off 100 rounds of zombies across 20 maps with 23 towers and 6 heroes.
+A casino tower defense game where you can gamble on almost everything. Hold off 100 rounds of zombies across 20 maps with 31 towers and 8 heroes.
 
 ![The game](screenshots/bigger-map.png)
 
